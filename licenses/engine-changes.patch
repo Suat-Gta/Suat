@@ -1,0 +1,2516 @@
+diff --git a/apps/larp/build.rs b/apps/larp/build.rs
+index bf8c9d1..07c9c12 100644
+--- a/apps/larp/build.rs
++++ b/apps/larp/build.rs
+@@ -37,10 +37,30 @@ fn main() {
+         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKVersion,DATA");
+         println!("cargo:rustc-link-arg-bins=/EXPORT:D3D12SDKPath,DATA");
+     }
++    identity();
+     replacements();
+     build_id();
+ }
+ 
++/// Suat's icon and the name Windows shows for the program (`suat.rc`), compiled
++/// with the newest `rc.exe` of the Windows Kits. Without one the build goes on.
++fn identity() {
++    println!("cargo:rerun-if-changed=suat.rc");
++    println!("cargo:rerun-if-changed=suat.ico");
++    let kits = Path::new(r"C:\Program Files (x86)\Windows Kits\10\bin");
++    let mut found: Vec<PathBuf> = std::fs::read_dir(kits).into_iter().flatten().flatten()
++        .map(|version| version.path().join("x64").join("rc.exe")).filter(|exe| exe.is_file()).collect();
++    found.sort();
++    let Some(rc) = found.pop() else {
++        println!("cargo:warning=rc.exe not found: the program gets no icon or name");
++        return;
++    };
++    let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR")).join("suat.res");
++    let run = Command::new(rc).arg("/nologo").arg("/fo").arg(&out).arg("suat.rc").status().expect("rc.exe starts");
++    assert!(run.success(), "rc.exe failed on suat.rc");
++    println!("cargo:rustc-link-arg-bins={}", out.display());
++}
++
+ /// Embeds `VODKA_BUILD_ID` (set by `scripts/build-release.ps1` to the commit
+ /// and a per-build nonce; `dev` otherwise) as `BUILD_ID` in `main.rs`. The
+ /// release script looks for that exact text in the executable it packages,
+diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
+index 1f45b7e..3e3a18d 100644
+--- a/apps/larp/src/main.rs
++++ b/apps/larp/src/main.rs
+@@ -84,7 +84,7 @@ static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
+ #[command(
+     name = "vodka",
+     version,
+-    about = "VODKA - Run an Xbox Series title natively on Windows"
++    about = "Suat engine, based on VODKA by skuza - Run an Xbox Series title natively on Windows"
+ )]
+ struct Cli {
+     #[command(subcommand)]
+@@ -271,7 +271,7 @@ enum Command {
+     /// Show the paths the environment gives (`LARP_GAME_DIR`,
+     /// `LARP_CACHE_DIR`, `LARP_DATA_DIR`) and check them.
+     Config,
+-    /// Configure the NVIDIA shader heap for VODKA.
++    /// Configure the NVIDIA shader heap for Suat.
+     /// Returns 0 on success, 1 on failure, 2 if administrator rights are
+     /// required, or 3 if no NVIDIA driver settings are available.
+     // VILauncher reports the hyphenated spelling (#668).
+@@ -323,7 +323,7 @@ fn main() -> Result<()> {
+     tracing::info!(
+         version = env!("CARGO_PKG_VERSION"),
+         build = std::hint::black_box(BUILD_ID),
+-        "vodka build"
++        "Suat engine"
+     );
+     larp_tracy::thread_name("larp-main");
+     larp_tracy::wait_for_profiler();
+@@ -529,7 +529,7 @@ mod tests {
+             assert!(matches!(cli.command, Command::Nvprofile), "{name}");
+             let help = Cli::try_parse_from(["vodka", name, "--help"]).err().expect("subcommand help");
+             assert_eq!(help.kind(), ErrorKind::DisplayHelp, "{name}");
+-            assert!(help.to_string().contains("VODKA"), "{help}");
++            assert!(help.to_string().contains("Suat"), "{help}");
+         }
+         assert!(Cli::try_parse_from(["vodka", "nv_profile"]).is_err());
+     }
+diff --git a/apps/larp/src/translate/prepare.rs b/apps/larp/src/translate/prepare.rs
+index aa13826..00759cd 100644
+--- a/apps/larp/src/translate/prepare.rs
++++ b/apps/larp/src/translate/prepare.rs
+@@ -1264,7 +1264,7 @@ mod tests {
+     #[test]
+     fn fast_requires_hardware_settings_without_creating_a_pipeline_device() {
+         let unused = || -> Result<(), String> { panic!("Fast requested pipeline validation") };
+-        let message = "VODKA could not initialize Direct3D 12 (0x80004005).";
++        let message = "Suat could not initialize Direct3D 12 (0x80004005).";
+         let error = preparation_device(PrepareMode::Fast, || Err(message), unused).unwrap_err();
+         assert_eq!(error.to_string(), message);
+         assert_eq!(preparation_device(PrepareMode::Fast, || Ok(()), unused).unwrap(), None);
+diff --git a/apps/larp/suat.ico b/apps/larp/suat.ico
+new file mode 100644
+index 0000000000000000000000000000000000000000..44f6ab40869445b81112615e15dd824576d86678
+GIT binary patch
+literal 8084
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/apps/larp/suat.rc b/apps/larp/suat.rc
+new file mode 100644
+index 0000000..3b1bbef
+--- /dev/null
++++ b/apps/larp/suat.rc
+@@ -0,0 +1,21 @@
++1 ICON "suat.ico"
++1 VERSIONINFO
++FILEVERSION 1,1,1,0
++PRODUCTVERSION 1,1,1,0
++BEGIN
++  BLOCK "StringFileInfo"
++  BEGIN
++    BLOCK "040904b0"
++    BEGIN
++      VALUE "FileDescription", "Suat"
++      VALUE "ProductName", "Suat"
++      VALUE "FileVersion", "1.1.1"
++      VALUE "ProductVersion", "1.1.1"
++      VALUE "LegalCopyright", "GPL-3.0-or-later. Based on VODKA by skuza and larp by eryk."
++    END
++  END
++  BLOCK "VarFileInfo"
++  BEGIN
++    VALUE "Translation", 0x409, 1200
++  END
++END
+diff --git a/crates/larp-core/src/policy.rs b/crates/larp-core/src/policy.rs
+index 8c9e4c9..4257f33 100644
+--- a/crates/larp-core/src/policy.rs
++++ b/crates/larp-core/src/policy.rs
+@@ -13,13 +13,14 @@ pub const ROOT_MARKER: &str = ".larp-root";
+ /// The source tree this binary was compiled from.
+ fn compiled_workspace_root() -> PathBuf {
+     // crates/larp-core -> workspace root
+-    Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..")
++    // A release names no folder of the PC that built it; `.larp-root` still marks a source tree.
++    Path::new(if cfg!(debug_assertions) { env!("CARGO_MANIFEST_DIR") } else { "suat-source/crates/larp-core" }).join("..").join("..")
+ }
+ 
+ #[derive(Debug, thiserror::Error)]
+ pub enum PolicyError {
+     #[error(
+-        "refusing to use {path} for game-derived data: it is inside the VODKA source tree \
++        "refusing to use {path} for game-derived data: it is inside the Suat source tree \
+          ({root}). Keep game files, caches and outputs outside the repository"
+     )]
+     InsideRepo { path: PathBuf, root: PathBuf },
+diff --git a/crates/larp-game/src/settings.rs b/crates/larp-game/src/settings.rs
+index f97abe1..a85c7e7 100644
+--- a/crates/larp-game/src/settings.rs
++++ b/crates/larp-game/src/settings.rs
+@@ -975,7 +975,7 @@ pub const SETTINGS: &[Setting] = &[
+         key: "frame_generator",
+         page: Page::Picture,
+         label: "Frame generator",
+-        about: "What generates the pictures between the title's frames: NVIDIA DLSS frame generation (Streamline; RTX 40/50 or MFG-Unlocker), AMD FSR (2x on any card), or Intel XeSS (2x on NVIDIA/AMD, 2x-4x on Intel Arc; libxess_fg.dll + libxell.dll in xess\\ beside vodka.exe; takes effect on restart).",
++        about: "What generates the pictures between the title's frames: NVIDIA DLSS frame generation (Streamline; RTX 40/50 or MFG-Unlocker), AMD FSR (2x on any card), or Intel XeSS (2x on NVIDIA/AMD, 2x-4x on Intel Arc; libxess_fg.dll + libxell.dll; takes effect on restart).",
+         target: Target::FrameGenerator,
+         choices: &[c("dlss", 1.0), c("fsr", 2.0), c("xess", 3.0)],
+         when: When::Now,
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 3c18320..6afdfc5 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -3758,7 +3758,7 @@ fn removal_text(mut text: String, data: &str, notes: &str, reason: &str) -> (Str
+ 
+ /// The reason given where the device was still there and the layer removed
+ /// it ([`Host::remove_device`]).
+-const REMOVED_HERE: &str = "by VODKA after this wait, to read what the card was doing (0x887A0005)";
++const REMOVED_HERE: &str = "by Suat after this wait, to read what the card was doing (0x887A0005)";
+ 
+ /// Writes the report and ends the run, on the one thread that does
+ /// ([`ending::claim`]). What a stop of the driver or of the log could cost
+@@ -4034,8 +4034,8 @@ impl DeviceFailure {
+         match self.error.code().0 as u32 {
+             0x887e_0003 => "The D3D12 SDK version configuration of the host exe is invalid. (0x887E0003)".into(),
+             0x887a_0004 if self.missing_barriers =>
+-                "VODKA requires Direct3D 12 enhanced barriers (0x887A0004).".into(),
+-            code => format!("VODKA could not initialize Direct3D 12 (0x{code:08X})."),
++                "Suat requires Direct3D 12 enhanced barriers (0x887A0004).".into(),
++            code => format!("Suat could not initialize Direct3D 12 (0x{code:08X})."),
+         }
+     }
+ }
+@@ -4081,15 +4081,15 @@ mod device_startup_tests {
+         let slot = OnceLock::<Result<(), String>>::new();
+         assert!(initialize_once(&slot, || Err(failure(0x8000_4005))).ok().is_none());
+         let required = initialize_once(&slot, || panic!("retried failed device creation"));
+-        assert_eq!(required, Err("VODKA could not initialize Direct3D 12 (0x80004005)."));
++        assert_eq!(required, Err("Suat could not initialize Direct3D 12 (0x80004005)."));
+     }
+ 
+     #[test]
+     fn only_the_feature_check_diagnoses_missing_barriers() {
+         let mut unsupported = failure(0x887a_0004);
+-        assert_eq!(unsupported.startup_message(), "VODKA could not initialize Direct3D 12 (0x887A0004).");
++        assert_eq!(unsupported.startup_message(), "Suat could not initialize Direct3D 12 (0x887A0004).");
+         unsupported.missing_barriers = true;
+-        assert_eq!(unsupported.startup_message(), "VODKA requires Direct3D 12 enhanced barriers (0x887A0004).");
++        assert_eq!(unsupported.startup_message(), "Suat requires Direct3D 12 enhanced barriers (0x887A0004).");
+         assert_eq!(
+             failure(0x887e_0003).startup_message(),
+             "The D3D12 SDK version configuration of the host exe is invalid. (0x887E0003)"
+@@ -22857,7 +22857,7 @@ impl Meter {
+             self.caption = Some(buffer);
+         }
+         let Some(caption) = &self.caption else { return };
+-        let text = format!(" | VODKA {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
++        let text = format!(" | Suat {fps:.0} fps {ms:.1} ms/frame {draws:.0} draws/frame");
+         let mut text: Vec<u16> = caption.iter().copied().chain(text.encode_utf16()).collect();
+         text.push(0);
+         // Setting the text waits for the window's thread (a title thread,
+@@ -25496,7 +25496,7 @@ fn make_window(width: u32, height: u32) -> windows::core::Result<HWND> {
+         CreateWindowExW(
+             WINDOW_EX_STYLE(0),
+             CLASS,
+-            w!("VODKA"),
++            w!("Suat"),
+             WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+             CW_USEDEFAULT,
+             CW_USEDEFAULT,
+diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
+index 406490a..f018646 100644
+--- a/crates/larp-gpu/src/overlay.rs
++++ b/crates/larp-gpu/src/overlay.rs
+@@ -64,7 +64,7 @@ impl PanelPosition {
+ 
+ static POSITION: AtomicU32 = AtomicU32::new(0);
+ static MENU_PERCENT: AtomicU32 = AtomicU32::new(100);
+-static OPACITY: AtomicU32 = AtomicU32::new(80);
++static OPACITY: AtomicU32 = AtomicU32::new(90);
+ 
+ pub fn ask_panel_position(position: PanelPosition) {
+     POSITION.store(position as u32, Ordering::Relaxed);
+diff --git a/crates/larp-gpu/src/overlay/copy.rs b/crates/larp-gpu/src/overlay/copy.rs
+index a6c35df..d8ee282 100644
+--- a/crates/larp-gpu/src/overlay/copy.rs
++++ b/crates/larp-gpu/src/overlay/copy.rs
+@@ -309,9 +309,11 @@ mod tests {
+         for position in [PanelPosition::TopLeft, PanelPosition::TopRight,
+                          PanelPosition::BottomLeft, PanelPosition::BottomRight] {
+             let hud = |size, zoom| raster(size, fit::corner(screen, size, zoom, position).unwrap());
+-            assert!(hud(full, 100).intersects(&large));
+-            assert!(!hud(full, 100).intersects(&small));
+-            assert!(!hud(compact, 75).intersects(&large));
++            // The settings stand at the right edge.
++            let right = matches!(position, PanelPosition::TopRight | PanelPosition::BottomRight);
++            assert_eq!(hud(full, 100).intersects(&large), right);
++            assert_eq!(hud(compact, 75).intersects(&large), right);
++            assert!(!hud(compact, 75).intersects(&small));
+         }
+         assert_eq!(PLACES.last(), Some(&Place::Middle));
+     }
+@@ -370,7 +372,7 @@ mod tests {
+         let initial = snapshot();
+         assert_eq!(initial[0].position, PanelPosition::TopLeft);
+         assert_eq!(initial[3].percent, 100);
+-        assert_eq!(initial[0].opacity, 80);
++        assert_eq!(initial[0].opacity, 90);
+         ask_panel_scale(500);
+         assert_eq!(snapshot()[0].percent, 200);
+         assert_eq!(&snapshot()[1..], &initial[1..]);
+@@ -384,7 +386,7 @@ mod tests {
+             assert_eq!(snapshot()[3].percent, percent.clamp(75, 115));
+             assert_eq!(&snapshot()[..3], &initial[..3]);
+         }
+-        for percent in [0, 40, 100, 500, 80] {
++        for percent in [0, 40, 100, 500, 90] {
+             ask_overlay_opacity(percent);
+             assert!(snapshot().iter().all(|o| o.opacity == percent.clamp(40, 100)));
+         }
+diff --git a/crates/larp-gpu/src/overlay/fit.rs b/crates/larp-gpu/src/overlay/fit.rs
+index 34f8360..109f9a6 100644
+--- a/crates/larp-gpu/src/overlay/fit.rs
++++ b/crates/larp-gpu/src/overlay/fit.rs
+@@ -8,6 +8,8 @@ use larp_overlay::{Notice, Point, Size, settings::SIZE};
+ // at 11 pixels when possible, including at reduced user zoom.
+ const HUD_SCALE: f32 = 0.64;
+ const MIN_TEXT_SCALE: f32 = 11.0 / 13.5;
++/// Where the game's health bars end, of a picture 720 high.
++const BARS: f32 = 78.0;
+ 
+ #[derive(Clone, Copy, Debug, PartialEq)]
+ pub(super) struct Fit {
+@@ -37,7 +39,8 @@ pub(super) fn settings((width, height): (u32, u32), percent: u32) -> Option<Fit>
+     let scale = (base * (percent.clamp(75, 115) as f32 / 100.0))
+         .min((width - 2 * margin) as f32 / SIZE.width)
+         .min((height - 2 * margin) as f32 / SIZE.height);
+-    let x = (width - (SIZE.width * scale).round().max(1.0) as u32) / 2;
++    // At the right edge: what a setting changes stays in view.
++    let x = width - margin.min(width) - ((SIZE.width * scale).round().max(1.0) as u32).min(width - margin.min(width));
+     let y = (height - (SIZE.height * scale).round().max(1.0) as u32) / 2;
+     Some(Fit { x, y, scale, most: SIZE.width })
+ }
+@@ -48,10 +51,12 @@ pub(super) fn corner((width, height): (u32, u32), size: Size, percent: u32, posi
+     }
+     let unit = height as f32 / 720.0;
+     let inset = (11.0 * unit).round() as u32;
++    // The game shows its health bars in the top left corner. Stand under them.
++    let top = if position == PanelPosition::TopLeft { (BARS * unit).round() as u32 } else { inset };
+     let requested = (HUD_SCALE * unit * percent as f32 / 100.0).max(MIN_TEXT_SCALE);
+     let scale = requested
+         .min(width.checked_sub(2 * inset)? as f32 / size.width)
+-        .min(height.checked_sub(2 * inset)? as f32 / size.height);
++        .min(height.checked_sub(top + inset)? as f32 / size.height);
+     if scale < 0.5 {
+         return None;
+     }
+@@ -60,7 +65,7 @@ pub(super) fn corner((width, height): (u32, u32), size: Size, percent: u32, posi
+         _ => width - inset - (size.width * scale).round() as u32,
+     };
+     let y = match position {
+-        PanelPosition::TopLeft | PanelPosition::TopRight => inset,
++        PanelPosition::TopLeft | PanelPosition::TopRight => top,
+         _ => height - inset - (size.height * scale).round() as u32,
+     };
+     Some(Fit { x, y, scale, most: size.width })
+@@ -145,9 +150,9 @@ mod tests {
+         });
+         let graph = view.size();
+         for (output, menu, hud, with_graph, banner) in [
+-            ((1920, 1080), (1272, 756), (269, 114), (269, 173), (384, 86)),
+-            ((2560, 1440), (1696, 1008), (358, 152), (358, 230), (512, 115)),
+-            ((3840, 2160), (2544, 1512), (538, 228), (538, 346), (768, 173)),
++            ((1920, 1080), (547, 1042), (142, 100), (142, 140), (384, 86)),
++            ((2560, 1440), (730, 1389), (189, 133), (189, 187), (512, 115)),
++            ((3840, 2160), (1094, 2083), (284, 200), (284, 280), (768, 173)),
+         ] {
+             let pixels = |size: Size, fit: Fit| {
+                 ((size.width * fit.scale).round() as u32, (size.height * fit.scale).round() as u32)
+@@ -193,10 +198,13 @@ mod tests {
+             for percent in [75, 100, 115] {
+                 let panel = settings(output, percent).unwrap();
+                 let base = (output.0 as f32 / 1600.0).min(output.1 as f32 / 900.0);
+-                assert_eq!(panel.scale, base * (percent as f32 / 100.0));
++                let margin = (12.0 * base).round();
++                let tallest = (output.1 as f32 - 2.0 * margin) / SIZE.height;
++                assert_eq!(panel.scale, (base * (percent as f32 / 100.0)).min(tallest));
+                 let w = (SIZE.width * panel.scale).round() as u32;
+                 let h = (SIZE.height * panel.scale).round() as u32;
+-                assert!(w + 2 * panel.x <= output.0 && w + 2 * panel.x + 1 >= output.0);
++                // At the right edge, in the middle of its height.
++                assert_eq!(panel.x + w + margin as u32, output.0);
+                 assert!(h + 2 * panel.y <= output.1 && h + 2 * panel.y + 1 >= output.1);
+                 for (x, y) in [(0.0, 0.0), (593.75, 333.5), (SIZE.width - 1.0, SIZE.height - 1.0), (-12.5, SIZE.height + 10.0)] {
+                     let cx = (panel.x as f32 + x * panel.scale) * client.0 as f32 / output.0 as f32;
+@@ -215,7 +223,9 @@ mod tests {
+         let output = (1920, 1080);
+         for percent in [75, 100, 125, 150, 200] {
+             let fit = corner(output, compact, percent, PanelPosition::TopLeft).unwrap();
+-            assert_eq!((fit.x, fit.y), (17, 17));
++            assert_eq!((fit.x, fit.y), (17, 117));
++            let right = corner(output, compact, percent, PanelPosition::TopRight).unwrap();
++            assert_eq!(right.y, 17);
+             let expected = (0.96 * percent as f32 / 100.0).max(11.0 / 13.5);
+             assert!((fit.scale - expected).abs() < 0.001);
+         }
+@@ -224,7 +234,7 @@ mod tests {
+         for output in [(1280, 720), (320, 720), (1920, 1080), (3840, 2160)] {
+             let fit = corner(output, full, 200, PanelPosition::TopLeft).unwrap();
+             assert!((full.width * fit.scale).round() as u32 + 2 * fit.x <= output.0);
+-            assert!((full.height * fit.scale).round() as u32 + 2 * fit.y <= output.1);
++            assert!((full.height * fit.scale).round() as u32 + fit.y + fit.x <= output.1);
+         }
+         assert!(corner((320, 200), full, 100, PanelPosition::TopLeft).is_none());
+     }
+@@ -283,7 +293,9 @@ mod tests {
+                     let right = matches!(position, TopRight | BottomRight);
+                     assert_eq!(if right { width - f.x - w } else { f.x }, inset);
+                     let bottom = matches!(position, BottomLeft | BottomRight);
+-                    assert_eq!(if bottom { height - f.y - h } else { f.y }, inset);
++                    // Under the game's health bars in the top left corner.
++                    let edge = if position == TopLeft { (BARS * height as f32 / 720.0).round() as u32 } else { inset };
++                    assert_eq!(if bottom { height - f.y - h } else { f.y }, edge);
+                     let mut room = Room::default();
+                     room.reserve(position, f, w, h);
+                     let n = notice(output, room, &view).unwrap();
+diff --git a/crates/larp-gpu/src/overlay/places.rs b/crates/larp-gpu/src/overlay/places.rs
+index 857bf7b..cb42a42 100644
+--- a/crates/larp-gpu/src/overlay/places.rs
++++ b/crates/larp-gpu/src/overlay/places.rs
+@@ -338,7 +338,7 @@ mod tests {
+         use larp_overlay::settings::{Control, Setting};
+         let mut view = SettingsView {
+             version: String::new(), tabs: vec!["Graphics".into(), "Display".into()], tab: 0,
+-            limiter: None, fps: None, vram: None, selected: 0, scroll: 0.0,
++            limiter: None, fps: None, before: None, vram: None, selected: 0, scroll: 0.0,
+             rows: vec![Row::Setting(Setting {
+                 label: "Shadows".into(), control: Control::Switch(false), changed: false, tag: None,
+             })],
+@@ -352,7 +352,7 @@ mod tests {
+             (fit.x as f32 + p.x * fit.scale) / output.size.0 as f32,
+             (fit.y as f32 + p.y * fit.scale) / output.size.1 as f32,
+         ];
+-        let at = (0..640).map(|y| Point::new(100.0, y as f32 + 0.5))
++        let at = (0..640).map(|y| Point::new(300.0, y as f32 + 0.5))
+             .find(|&p| view.target(p) == Some(Target::Row(0))).unwrap();
+         show_settings(view.clone());
+         assert!(settings_point(cursor(at)).is_none());
+diff --git a/crates/larp-gpu/src/shader_replace.rs b/crates/larp-gpu/src/shader_replace.rs
+index 07448ce..12c19f1 100644
+--- a/crates/larp-gpu/src/shader_replace.rs
++++ b/crates/larp-gpu/src/shader_replace.rs
+@@ -728,7 +728,7 @@ fn read(dir: &Path, bundled: bool) -> Result<Replacements, String> {
+             "Incompatible lighting-tile shaders: pre-v0.9.0 shaders use an 8-bit tile layout. \
+              This v0.9.0+ vodka.exe uses a 9-bit wide-tile layout. Mixing them causes horizontal \
+              shadow striping and broken lighting. Restore vodka.exe and shader-replace/ together \
+-             from the same complete VODKA release. Folder {}. Affected files: {}",
++             from the same Suat setup file. Folder {}. Affected files: {}",
+             dir.display(), legacy.join(", ")
+         ));
+     }
+@@ -902,7 +902,7 @@ fn read(dir: &Path, bundled: bool) -> Result<Replacements, String> {
+         tracing::warn!(
+             file = %file.path.display(),
+             "shader replacement refused: {why}. \
+-             Using the translation. Reinstall with VODKA-Setup.exe or extract the full vodka-win64.zip."
++             Using the translation. Run Suat-Setup.exe again."
+         );
+         false
+     });
+diff --git a/crates/larp-gpu/src/xess.rs b/crates/larp-gpu/src/xess.rs
+index dfdfe10..83989a8 100644
+--- a/crates/larp-gpu/src/xess.rs
++++ b/crates/larp-gpu/src/xess.rs
+@@ -184,7 +184,7 @@ fn library_path() -> Result<String, String> {
+         .map(|folder| folder.join(LIBRARY))
+         .find(|file| file.is_file())
+         .map(|file| file.display().to_string())
+-        .ok_or_else(|| format!("Could not find {LIBRARY} beside vodka.exe or in its xess subfolder. Set LARP_XESS_PATH to the folder containing {LIBRARY}."))
++        .ok_or_else(|| format!("Could not find {LIBRARY} in Suat's engine folder or its xess subfolder. Set LARP_XESS_PATH to the folder containing {LIBRARY}."))
+ }
+ 
+ fn wide(s: &str) -> Vec<u16> {
+diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
+index ef287c9..e090efa 100644
+--- a/crates/larp-hle/src/settings.rs
++++ b/crates/larp-hle/src/settings.rs
+@@ -76,7 +76,7 @@ fn definitions() -> impl Iterator<Item = &'static Setting> {
+ fn layer_default(def: &Setting) -> Option<&'static str> {
+     match def.key {
+         "panel_position" => Some("top-left"),
+-        "overlay_opacity" => Some("80%"),
++        "overlay_opacity" => Some("90%"),
+         _ => def.target.layer_default(),
+     }
+ }
+diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
+index 3617eee..ba3dbff 100644
+--- a/crates/larp-hle/src/settings/menu.rs
++++ b/crates/larp-hle/src/settings/menu.rs
+@@ -110,6 +110,8 @@ pub(super) struct Menu {
+     limiter_seen: u64,
+     sampled: Option<Instant>,
+     stats: (Option<f32>, Option<Vram>),
++    /// The frame rate when the menu was opened.
++    before: Option<f32>,
+     /// How each frame generator stands, sampled with `stats`.
+     frame_gen: larp_gpu::dlssfg::Live,
+ }
+diff --git a/crates/larp-hle/src/settings/menu/input.rs b/crates/larp-hle/src/settings/menu/input.rs
+index 8e8e517..e345037 100644
+--- a/crates/larp-hle/src/settings/menu/input.rs
++++ b/crates/larp-hle/src/settings/menu/input.rs
+@@ -109,6 +109,7 @@ pub(super) fn poll_at(s: &mut State, held: u32, anything: bool, raw_vks: &[u8],
+             act(s, Action::Close(TOGGLE), now);
+         } else {
+             s.menu.open = true;
++            s.menu.before = None;
+             s.menu.swallow = None;
+             pointer::set_open(true);
+             view::refresh(s, now, true);
+diff --git a/crates/larp-hle/src/settings/menu/tests.rs b/crates/larp-hle/src/settings/menu/tests.rs
+index 6f278cb..94e5785 100644
+--- a/crates/larp-hle/src/settings/menu/tests.rs
++++ b/crates/larp-hle/src/settings/menu/tests.rs
+@@ -819,10 +819,10 @@ fn mouse_uses_the_displayed_rows_and_drags_outside_until_release_or_focus_loss()
+     v.scroll = 0.0;
+     v.selected = 1;
+     s.menu.items = vec![Some(switch), Some(item)];
+-    let find = |x, target: fn(Target) -> bool| (0..640).map(|y| Point::new(x, y as f32))
++    let find = |x, target: fn(Target) -> bool| (0..larp_overlay::settings::SIZE.height as i32).map(|y| Point::new(x, y as f32))
+         .find(|&p| v.target(p).is_some_and(target)).unwrap();
+-    let above = find(80.0, |t| t == Target::Row(0));
+-    let slider = find(560.0, |t| matches!(t, Target::Slider(1, _)));
++    let above = find(240.0, |t| t == Target::Row(0));
++    let slider = find(285.0, |t| matches!(t, Target::Slider(1, _)));
+     s.menu.shown = Some(v);
+     let now = Instant::now();
+     assert!(!mouse::handle(&mut s, Pointer::default(), above, now));
+@@ -865,7 +865,7 @@ fn settings_mouse_clicks_the_displayed_switch_and_scrolls_both_ways() {
+     let view = s.menu.shown.as_ref().unwrap();
+     let row = view.selected;
+     let y = (0..larp_overlay::settings::SIZE.height as i32).step_by(4)
+-        .find(|&y| view.target(Point::new(80.0, y as f32)) == Some(Target::Row(row))).unwrap();
++        .find(|&y| view.target(Point::new(240.0, y as f32)) == Some(Target::Row(row))).unwrap();
+     let at = (0..larp_overlay::settings::SIZE.width as i32).step_by(8)
+         .map(|x| Point::new(x as f32, y as f32 + 18.0))
+         .find(|&p| view.target(p) == Some(Target::Switch(row))).unwrap();
+@@ -905,7 +905,7 @@ fn a_setting_that_only_appeared_is_not_edited_when_the_change_before_it_is_not_s
+     press(&mut s, CONFIRM);
+     let i = s.menu.items.iter().position(|&i| i == Some(fov)).unwrap();
+     let view = s.menu.shown.as_ref().unwrap();
+-    let at = (0..640).map(|y| Point::new(560.0, y as f32))
++    let at = (0..larp_overlay::settings::SIZE.height as i32).map(|y| Point::new(285.0, y as f32))
+         .find(|&p| matches!(view.target(p), Some(Target::Slider(row, _)) if row == i)).unwrap();
+     let click = Pointer { down: true, pressed: true, moved: true, ..Pointer::default() };
+     assert!(mouse::handle(&mut s, click, at, Instant::now()));
+@@ -1102,16 +1102,16 @@ fn panel_edits_preview_before_save_round_trip_and_reset() {
+     let text = "[picture]\n; keep\npanel_position = default\nmenu_scale = default\noverlay_opacity = default\n";
+     std::fs::write(&s.path, text).unwrap();
+     let state = || (overlay::panel_position(), overlay::menu_scale(), overlay::overlay_opacity());
+-    let defaults = (TopLeft, 100, 80);
++    let defaults = (TopLeft, 100, 90);
+     assert_eq!(state(), defaults);
+     let now = Instant::now();
+     for (key, action, saved, expected) in [
+-        ("panel_position", Action::Step(1), "top-right", (TopRight, 100, 80)),
+-        ("panel_position", Action::Fraction(1.0), "bottom-right", (BottomRight, 100, 80)),
+-        ("menu_scale", Action::Fraction(0.125), "80%", (TopLeft, 80, 80)),
+-        ("menu_scale", Action::Fraction(1.0), "115%", (TopLeft, 115, 80)),
++        ("panel_position", Action::Step(1), "top-right", (TopRight, 100, 90)),
++        ("panel_position", Action::Fraction(1.0), "bottom-right", (BottomRight, 100, 90)),
++        ("menu_scale", Action::Fraction(0.125), "80%", (TopLeft, 80, 90)),
++        ("menu_scale", Action::Fraction(1.0), "115%", (TopLeft, 115, 90)),
+         ("overlay_opacity", Action::Fraction(0.0), "40%", (TopLeft, 100, 40)),
+-        ("overlay_opacity", Action::Step(1), "85%", (TopLeft, 100, 85)),
++        ("overlay_opacity", Action::Step(1), "95%", (TopLeft, 100, 95)),
+     ] {
+         assert!(file::default_text().contains(&format!("{key} = default\n")));
+         select(&mut s, Tab::Display, Item::Option(key));
+@@ -1250,7 +1250,7 @@ fn dragging_menu_size_keeps_the_row_captured_through_redraw_and_release() {
+     let item = Item::Option("menu_scale");
+     select(&mut s, Tab::Display, item);
+     let v = s.menu.shown.as_ref().unwrap();
+-    let at = (0..640).map(|y| Point::new(560.0, y as f32))
++    let at = (0..larp_overlay::settings::SIZE.height as i32).map(|y| Point::new(285.0, y as f32))
+         .find(|&p| matches!(v.target(p), Some(Target::Slider(i, _)) if i == v.selected)).unwrap();
+     let now = Instant::now();
+     let down = Pointer { down: true, moved: true, ..Pointer::default() };
+diff --git a/crates/larp-hle/src/settings/menu/view.rs b/crates/larp-hle/src/settings/menu/view.rs
+index 2434730..5eb397d 100644
+--- a/crates/larp-hle/src/settings/menu/view.rs
++++ b/crates/larp-hle/src/settings/menu/view.rs
+@@ -12,6 +12,7 @@ pub(super) fn refresh(s: &mut State, now: Instant, mut dirty: bool) {
+         let stats = overlay::settings_stats();
+         dirty |= stats != s.menu.stats;
+         s.menu.stats = stats;
++        s.menu.before = s.menu.before.or(s.menu.stats.0);
+         let frame_gen = larp_gpu::dlssfg::live();
+         dirty |= frame_gen != s.menu.frame_gen;
+         s.menu.frame_gen = frame_gen;
+@@ -69,6 +70,7 @@ pub(super) fn build(s: &mut State) -> SettingsView {
+         tab: page,
+         limiter: overlay::advisor::latest().and_then(|d| d.limiter()),
+         fps: s.menu.stats.0,
++        before: s.menu.before,
+         vram: s.menu.stats.1.clone(),
+         selected,
+         scroll: s.menu.positions[page].scroll,
+diff --git a/crates/larp-overlay/examples/preview.rs b/crates/larp-overlay/examples/preview.rs
+index 4766a56..a497425 100644
+--- a/crates/larp-overlay/examples/preview.rs
++++ b/crates/larp-overlay/examples/preview.rs
+@@ -371,6 +371,7 @@ fn settings(tab: usize) -> SettingsView {
+         tab,
+         limiter: Some(limiter()),
+         fps: Some(62.0),
++        before: Some(56.0),
+         vram: Some(vram()),
+         rows,
+         selected: 1,
+@@ -378,7 +379,7 @@ fn settings(tab: usize) -> SettingsView {
+         info,
+         status: None,
+         hints: vec![
+-            hint(&["↑", "↓"], "Move"), hint(&["←", "→"], "Change"),
++            hint(&["Up", "Down"], "Move"), hint(&["Left", "Right"], "Change"),
+             hint(&["Tab"], "Next tab"), hint(&["F10"], "Hide"),
+         ],
+         hover: None,
+diff --git a/crates/larp-overlay/src/notice.rs b/crates/larp-overlay/src/notice.rs
+index a713a0f..a9bd006 100644
+--- a/crates/larp-overlay/src/notice.rs
++++ b/crates/larp-overlay/src/notice.rs
+@@ -1,7 +1,7 @@
+ //! What shows at the top of the picture: a warning, the limiter bar and the
+ //! shaders' progress.
+ 
+-use crate::canvas::{Canvas, Picture, SLANT};
++use crate::canvas::{Canvas, Picture};
+ use crate::geometry::{Point, Rect, Size};
+ use crate::text::{self, Face, TextStyle};
+ use crate::theme::Theme;
+@@ -30,9 +30,8 @@ impl Notice {
+ 
+     pub fn draw_with_opacity(&self, theme: &Theme, scale: f32, most: f32, opacity: u32) -> Picture {
+         let layout = self.layout(most);
+-        let Size { width, height } = layout.size;
++        let height = layout.size.height;
+         let mut canvas = Canvas::panel(layout.size, scale, theme.bg, opacity);
+-        canvas.outline(Rect::new(0.0, 0.0, width, height), 10.0, 1.0, theme.line);
+         if matches!(self, Self::Warning { .. }) {
+             warning_icon(&mut canvas, theme, height);
+         }
+@@ -50,7 +49,13 @@ impl Notice {
+         if let Some((rect, fraction)) = layout.meter {
+             widgets::meter(&mut canvas, theme, rect, fraction, true);
+         }
+-        canvas.finish(10.0)
++        if matches!(self, Self::Progress { .. }) {
++            widgets::logo(&mut canvas, theme, Point::new(18.0, 16.0), MARK);
++        }
++        if matches!(self, Self::Warning { .. }) {
++            canvas.outline(Rect::new(0.0, 0.0, layout.size.width, height).inset(4.5), 9.5, 1.8, theme.warn);
++        }
++        canvas.finish(14.0)
+     }
+ 
+     fn layout(&self, most: f32) -> Layout<'_> {
+@@ -94,29 +99,24 @@ impl Layout<'_> {
+     }
+ }
+ 
+-const ICON_WIDTH: f32 = 56.0;
++const MARK: f32 = 20.0;
++const ICON_WIDTH: f32 = 50.0;
+ const BODY: TextStyle = TextStyle::new(Face::Regular, 14.5);
+ 
++/// The yellow diamond every driver knows.
+ fn warning_icon(canvas: &mut Canvas, theme: &Theme, height: f32) {
+-    let middle = height / 2.0;
+-    // On taller, wrapped notices keep the tip clear of the headline.
+-    let lean = (middle * SLANT).min(10.0);
+-    canvas.polygon(&[
+-        Point::new(0.0, 0.0), Point::new(ICON_WIDTH + lean, 0.0),
+-        Point::new(ICON_WIDTH - lean, height), Point::new(0.0, height),
+-    ], theme.warn);
+-
+-    let unit = 28.0 / 24.0;
+-    let point = |x: f32, y: f32| Point::new(ICON_WIDTH / 2.0 + (x - 12.0) * unit, middle + (y - 12.0) * unit);
+-    let top = point(12.0, 4.0);
+-    canvas.line(&[top, point(2.8, 20.0), point(21.2, 20.0), top], 2.6 * unit, theme.on_warn);
+-    canvas.line(&[point(12.0, 10.5), point(12.0, 14.5)], 2.6 * unit, theme.on_warn);
+-    canvas.circle(point(12.0, 17.25), 1.3 * unit, theme.on_warn);
++    let middle = Point::new(ICON_WIDTH / 2.0 + 6.0, height / 2.0);
++    let diamond = |r: f32| [(0.0, -r), (r, 0.0), (0.0, r), (-r, 0.0)].map(|(x, y)| Point::new(middle.x + x, middle.y + y));
++    canvas.polygon(&diamond(19.0), theme.warn);
++    let [a, b, c, d] = diamond(15.5);
++    canvas.line(&[a, b, c, d, a], 1.3, theme.on_warn);
++    canvas.line(&[Point::new(middle.x, middle.y - 7.5), Point::new(middle.x, middle.y + 1.5)], 3.0, theme.on_warn);
++    canvas.circle(Point::new(middle.x, middle.y + 6.5), 1.9, theme.on_warn);
+ }
+ 
+ fn warning<'a>(headline: &str, detail: &str, keys: &'a [KeyHint], most: f32) -> Layout<'a> {
+     const TITLE: TextStyle = TextStyle::new(Face::Heading, 18.0);
+-    const LEFT: f32 = ICON_WIDTH + 15.0;
++    const LEFT: f32 = ICON_WIDTH + 14.0;
+     const GAP: f32 = 15.0;
+     let mut layout = Layout::default();
+     let text_width = text::measure(headline, TITLE).max(text::measure(detail, BODY));
+@@ -179,12 +179,13 @@ fn limiter(limit: &Limiter, most: f32) -> Layout<'_> {
+ }
+ 
+ fn progress(headline: &str, detail: Option<&str>, done: Option<(u64, u64)>, warning: Option<&str>) -> Layout<'static> {
+-    const TITLE: TextStyle = TextStyle::new(Face::Heading, 17.0);
++    const TITLE: TextStyle = TextStyle::new(Face::Heading, 15.5);
+     const SMALL: TextStyle = TextStyle::new(Face::Regular, 14.0);
+     const PAD: f32 = 18.0;
+     const WIDTH: f32 = 400.0 - 2.0 * PAD;
+     let mut layout = Layout::default();
+-    let mut title_width = WIDTH;
++    const TITLE_X: f32 = PAD + MARK + 8.0;
++    let mut title_width = WIDTH - (TITLE_X - PAD);
+     let mut y = 38.0;
+     fn paragraph(layout: &mut Layout<'_>, content: &str, tone: Tone, y: &mut f32) {
+         for line in text::wrap(content, SMALL, WIDTH, 2) {
+@@ -199,14 +200,14 @@ fn progress(headline: &str, detail: Option<&str>, done: Option<(u64, u64)>, warn
+         let ready = ready.min(total);
+         let percent = format!("{}%", u128::from(ready) * 100 / u128::from(total));
+         let x = PAD + WIDTH - text::measure(&percent, TITLE);
+-        title_width = x - PAD - 10.0;
++        title_width = x - TITLE_X - 10.0;
+         layout.line(x, 25.0, percent, TITLE, Tone::Normal);
+         let counts = format!("{} of {} pipelines ready", count(ready), count(total));
+         paragraph(&mut layout, &counts, Tone::Muted, &mut y);
+-        layout.meter = Some((Rect::new(PAD, y + 10.0, WIDTH, 6.0), ready as f32 / total as f32));
++        layout.meter = Some((Rect::new(PAD, y + 11.0, WIDTH, 3.0), ready as f32 / total as f32));
+         y += 16.0;
+     }
+-    layout.line(PAD, 25.0, text::fit(headline, TITLE, title_width), TITLE, Tone::Normal);
++    layout.line(TITLE_X, 25.0, text::fit(headline, TITLE, title_width), TITLE, Tone::Normal);
+     if let Some(warning) = warning {
+         y += 6.0;
+         paragraph(&mut layout, warning, Tone::Warning, &mut y);
+diff --git a/crates/larp-overlay/src/perf.rs b/crates/larp-overlay/src/perf.rs
+index ad2c8eb..1835787 100644
+--- a/crates/larp-overlay/src/perf.rs
++++ b/crates/larp-overlay/src/perf.rs
+@@ -13,7 +13,7 @@ use layout::Layout;
+ 
+ #[derive(Debug, Clone, PartialEq, Default)]
+ pub struct PerfView {
+-    /// The version of the `vodka.exe` that runs.
++    /// The version of the engine that runs.
+     pub version: String,
+     /// The title's own frames a second, over the last second.
+     pub fps: Option<f32>,
+@@ -140,14 +140,14 @@ mod tests {
+             lows: Some(Lows { one_percent_ms: 19.6, tenth_percent_ms: 26.3, longest_ms: 41.7 }),
+             ..PerfView::default()
+         };
+-        assert_eq!(v.size(), Size::new(280.0, 119.0));
++        assert_eq!(v.size(), Size::new(148.0, 104.0));
+         check_size(&v, 1.23);
+         v.frame_generation = Some(FrameGeneration { backend: "DLSS".into(), ratio: 2.0, fps: 124.0 });
+-        assert_eq!(v.size(), Size::new(280.0, 119.0));
++        assert_eq!(v.size(), Size::new(148.0, 104.0));
+         v.limiter = Some(Limiter {
+             headline: "VRAM nearly full".into(), figure: None, tip: Some("Lower texture quality".into()), urgent: true,
+         });
+-        assert!(v.size().height > 119.0);
++        assert!(v.size().height > 104.0);
+         check_size(&v, 0.82);
+         v.full = Some(Box::default());
+         let sparse = Layout::new(&v);
+@@ -169,57 +169,51 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn compact_graph_ends_at_the_corners_and_joins_the_warning() {
+-        let mut v = PerfView {
+-            fps: Some(62.0), frame_ms: Some(16.1), render: Some(([1280, 720], [1920, 1080])),
+-            ..Default::default()
+-        };
++    fn the_speed_sign_keeps_its_size_and_carries_a_plate_for_warnings() {
++        let mut v = PerfView { fps: Some(62.0), frame_ms: Some(16.1), ..Default::default() };
+         for n in [1, 120] {
+             v.frames_ms = vec![16.1; n];
+-            for ratio in [1.0, 2.0, 3.0, 4.0] {
++            for ratio in [1.0, 2.0, 4.0] {
+                 v.frame_generation = (ratio > 1.0).then(|| FrameGeneration {
+                     backend: "DLSS".into(), ratio, fps: 62.0 * ratio,
+                 });
+                 let layout = Layout::new(&v);
+-                assert_eq!(layout.size, Size::new(280.0, 180.0));
+-                let (r, Block::Graph(_)) = layout.blocks.last().unwrap() else { panic!() };
+-                assert_eq!((r.x, r.y, r.width, r.height), (0.0, 117.0, 280.0, 63.0));
+-                let picture = v.draw(&Theme::EMBER, 1.0);
+-                assert!(!picture.span(picture.height - 1).contains(&0));
++                assert_eq!(layout.size, Size::new(148.0, 146.0));
++                let [(sign, Block::Sign { displayed, under }), (trace, Block::Trace(_))] = layout.blocks.as_slice() else { panic!() };
++                assert_eq!(*displayed, Some(62.0 * ratio));
++                assert_eq!(under, if ratio > 1.0 { "62 real" } else { "16.1 ms" });
++                assert!(trace.x > sign.x && trace.right() < sign.right() && trace.bottom() < sign.bottom());
++                check_size(&v, 1.1);
+             }
+         }
+         v.limiter = Some(Limiter {
+-            headline: "VRAM nearly full".into(), figure: None, tip: None, urgent: true,
++            headline: "VRAM nearly full".into(), figure: Some("7.1 of 7.2 GB".into()), tip: None, urgent: true,
+         });
+         let layout = Layout::new(&v);
+-        let [.., (strip, Block::Limiter { .. }), (graph, Block::Graph(_))] = layout.blocks.as_slice() else { panic!() };
+-        assert_eq!(strip.bottom(), graph.y);
+-        assert_eq!(graph.bottom(), layout.size.height);
+-        let without_graph = strip.bottom() + 12.0;
+-        v.frames_ms.clear();
+-        assert_eq!(v.size().height, without_graph);
++        let Some((plate, Block::Plate { lines, urgent: true })) = layout.blocks.last() else { panic!() };
++        assert_eq!((plate.y, plate.bottom()), (146.0, layout.size.height));
++        assert_eq!(lines.join(" "), "VRAM nearly full, 7.1 of 7.2 GB");
++        let picture = v.draw(&Theme::SUAT, 1.0);
++        assert!(picture.pixels.contains(&Theme::SUAT.warn.0));
+     }
+ 
+     #[test]
+-    fn generation_without_render_size_keeps_the_badge_and_real_rate() {
++    fn the_full_panel_says_what_is_generated_and_what_is_real() {
+         let mut v = PerfView {
+             fps: Some(312.0), frame_ms: Some(3.2), frames_ms: vec![3.2; 120],
+             frame_generation: Some(FrameGeneration { backend: String::new(), ratio: 4.0, fps: 1248.0 }),
++            full: Some(Box::default()),
+             ..Default::default()
+         };
+         let layout = Layout::new(&v);
+         assert!(matches!(layout.blocks.as_slice(), [
+             (_, Block::Header(_)), (_, Block::Rate { displayed: 1248.0, real: Some(312.0) }),
+-            (_, Block::Resolution(None, Some(_))), (_, Block::Graph(_)),
++            (_, Block::Resolution(None, Some(_))), (_, Block::Graph(_)), ..
+         ]));
+         check_size(&v, 11.0 / 13.5);
+         v.frame_generation = None;
+-        assert!(matches!(Layout::new(&v).blocks.as_slice(), [
+-            (_, Block::Header(_)), (_, Block::Rate { displayed: 312.0, real: None }), (_, Block::Graph(_)),
+-        ]));
+-        v.full = Some(Box::default());
+         let full = Layout::new(&v);
+-        assert!(matches!(&full.blocks[2], (r, Block::Graph(_)) if r.height == 105.0 && r.y == 89.0));
++        assert!(matches!(&full.blocks[2], (r, Block::Graph(_)) if r.height == 105.0 && r.y == 91.0));
+     }
+ 
+     #[test]
+diff --git a/crates/larp-overlay/src/perf/draw.rs b/crates/larp-overlay/src/perf/draw.rs
+index 0cd823e..d0c3d35 100644
+--- a/crates/larp-overlay/src/perf/draw.rs
++++ b/crates/larp-overlay/src/perf/draw.rs
+@@ -1,4 +1,4 @@
+-use super::layout::{Block, COLUMN_GAP, LABEL, Layout, PAD, POOL_GAP, POOL_LABEL_X, ROW, TITLE, VALUE, gb, pool_rows};
++use super::layout::{Block, COLUMN_GAP, CORNER, LABEL, Layout, PAD, POOL_GAP, POOL_LABEL_X, ROW, TITLE, VALUE, gb, pool_rows};
+ use super::{FrameGeneration, Lows, Vram, graph};
+ use crate::text::{Face, TextStyle, baseline, fit, measure};
+ use crate::{Canvas, Picture, Point, Rect, Rgb, Theme, widgets};
+@@ -9,19 +9,27 @@ impl Layout<'_> {
+         for (r, block) in self.blocks {
+             let y = r.center().y;
+             match block {
++                Block::Sign { displayed, under } => sign(&mut canvas, t, r, displayed, &under),
++                Block::Trace(view) => graph::plot(&mut canvas, t, r, view),
++                Block::Plate { lines, urgent } => {
++                    canvas.fill(r, if urgent { t.warn } else { t.surface });
++                    let ink = if urgent { t.on_warn } else { t.fg };
++                    let mut middle = r.y + 8.0 + ROW / 2.0;
++                    for line in lines {
++                        left(&mut canvas, r.x + 12.0, middle, &line, VALUE, ink);
++                        middle += ROW;
++                    }
++                }
+                 Block::Header(version) => {
+-                    widgets::logo(&mut canvas, t, Point::new(r.x, r.y), ROW);
+-                    let brand = TextStyle::new(Face::ItalicBlack, 15.0);
+-                    let end = left(&mut canvas, r.x + ROW + 7.0, y, "VODKA", brand, t.fg);
+-                    let version = fit(version, VALUE, r.right() - end - 10.0);
+-                    right(&mut canvas, r.right(), y, &version, VALUE, t.muted);
++                    let end = r.x + widgets::brand(&mut canvas, t, Point::new(r.x, y), 17.0);
++                    let version = fit(version, LABEL, r.right() - end - 10.0);
++                    right(&mut canvas, r.right(), y, &version, LABEL, t.subtle);
+                 }
+                 Block::Rate { displayed, real } => rate(&mut canvas, t, r, displayed, real),
+                 Block::Resolution(render, fg) => resolution(&mut canvas, t, r, render, fg),
+                 Block::Graph(view) => graph::draw(&mut canvas, t, r, view),
+                 Block::Lows(lows) => trio(&mut canvas, t, r, lows),
+                 Block::Limiter { heading, tip, urgent } => {
+-                    canvas.surface(r, 0.0, t.surface);
+                     let mut middle = r.y + 9.0 + ROW / 2.0;
+                     for line in heading {
+                         left(&mut canvas, PAD, middle, &line, TITLE, if urgent { t.warn } else { t.fg });
+@@ -33,13 +41,13 @@ impl Layout<'_> {
+                     }
+                 }
+                 Block::Meter { label, value, fraction, warn } => {
+-                    let bar = Rect::new(r.x + 106.0, y - 2.5, r.width - 106.0 - 72.0, 5.0);
++                    let bar = Rect::new(r.x + 106.0, y - 1.0, r.width - 106.0 - 62.0, 2.0);
+                     if let Some(f) = fraction.filter(|f| f.is_finite()) {
+                         widgets::meter(&mut canvas, t, bar, f.clamp(0.0, 1.0), false);
+                     }
+                     left(&mut canvas, r.x, y, label, LABEL, t.muted);
+                     let colour = if warn { t.warn } else { t.fg };
+-                    right(&mut canvas, r.right(), y, &fit(&value, VALUE, 62.0), VALUE, colour);
++                    right(&mut canvas, r.right(), y, &fit(&value, VALUE, 54.0), VALUE, colour);
+                 }
+                 Block::Line { label, value, warn } => {
+                     let end = left(&mut canvas, r.x, y, label, LABEL, t.muted);
+@@ -51,8 +59,7 @@ impl Layout<'_> {
+                 Block::Divider => canvas.fill(r, t.line),
+             }
+         }
+-        canvas.outline(Rect::new(0.0, 0.0, self.size.width, self.size.height), 10.0, 1.0, t.line);
+-        canvas.finish(10.0)
++        canvas.finish(CORNER)
+     }
+ }
+ 
+@@ -66,10 +73,23 @@ pub(super) fn right(c: &mut Canvas, x: f32, y: f32, text: &str, style: TextStyle
+     start
+ }
+ 
++/// The speed sign: a painted line, a small caption and one large number.
++fn sign(c: &mut Canvas, t: &Theme, r: Rect, displayed: Option<f32>, under: &str) {
++    c.outline(r.inset(4.5), CORNER - 4.5, 1.8, t.fg);
++    let mut middle = |y: f32, text: &str, mut style: TextStyle, colour: Rgb| {
++        style.size *= ((r.width - 30.0) / measure(text, style).max(1.0)).min(1.0);
++        left(c, r.center().x - measure(text, style) / 2.0, r.y + y, text, style, colour);
++    };
++    middle(22.0, "FPS", TextStyle::new(Face::SemiBold, 14.0), t.muted);
++    let number = displayed.filter(|v| v.is_finite()).map_or_else(|| "-".into(), |v| format!("{:.0}", v.clamp(0.0, 9999.0)));
++    middle(54.0, &number, TextStyle::new(Face::Heading, 52.0), t.fg);
++    middle(85.0, under, VALUE, t.muted);
++}
++
+ fn rate(c: &mut Canvas, t: &Theme, r: Rect, displayed: f32, real: Option<f32>) {
+-    let units = TextStyle::new(Face::ItalicBold, 16.0);
+-    let number = TextStyle::new(Face::Bold, 22.0);
+-    let label = TextStyle::new(Face::Bold, 13.5);
++    let units = TextStyle::new(Face::Regular, 15.0);
++    let number = TextStyle::new(Face::SemiBold, 15.0);
++    let label = LABEL;
+     let digits = |fps: f32| format!("{:.0}", fps.clamp(0.0, 9999.0));
+     let real = real.map(digits);
+     let side = real.as_ref().map_or(0.0, |value| {
+@@ -77,9 +97,9 @@ fn rate(c: &mut Canvas, t: &Theme, r: Rect, displayed: f32, real: Option<f32>) {
+     });
+     let available = r.width - 8.0 - side.max(measure("FPS", units));
+     let displayed = digits(displayed);
+-    let mut style = TextStyle::new(Face::ItalicBlack, 50.0);
++    let mut style = TextStyle::new(Face::Heading, 46.0);
+     style.size *= (available / measure(&displayed, style)).min(1.0);
+-    let x = left(c, r.x, r.center().y - 0.5, &displayed, style, t.fg) + 8.0;
++    let x = left(c, r.x, r.center().y, &displayed, style, t.fg) + 8.0;
+     if let Some(value) = real {
+         left(c, x, r.y + 8.5, "FPS", units, t.muted);
+         // Both runs share the baseline of the lower line in the mock.
+@@ -148,7 +168,7 @@ fn memory(c: &mut Canvas, t: &Theme, r: Rect, vram: &Vram) {
+     let colour = if target > 0 && vram.used > target { t.warn } else { t.fg };
+     right(c, end, y, &format!("{:.1}", gb(vram.used)), VALUE, colour);
+ 
+-    let bar = Rect::new(r.x, r.y + ROW + 6.0, r.width, 8.0);
++    let bar = Rect::new(r.x, r.y + ROW + 6.0, r.width, 4.0);
+     widgets::vram_bar(c, t, bar, vram);
+     let mut index = 0;
+     let mut y = bar.bottom() + 8.0 + ROW / 2.0;
+@@ -157,7 +177,7 @@ fn memory(c: &mut Canvas, t: &Theme, r: Rect, vram: &Vram) {
+         let mut x = r.x;
+         for pool in row {
+             let colour = widgets::segment_colour(t, index, vram.pools.len());
+-            c.rounded(Rect::new(x, y - 4.0, 8.0, 8.0), 2.0, colour);
++            c.circle(Point::new(x + 3.0, y), 3.0, colour);
+             let amount = fit(&format!("{:.1}", gb(pool.bytes)), VALUE, column * 0.5);
+             let end = right(c, x + column, y, &amount, VALUE, t.fg);
+             let label = fit(&pool.name, LABEL, end - x - POOL_LABEL_X - POOL_GAP);
+@@ -185,7 +205,7 @@ mod tests {
+         }
+         // The real rate and its label both occupy the bottom line.
+         let ink = |x| picture.pixels.chunks_exact(280).skip(18).any(|row| row[x] != theme.bg.0);
+-        assert!((250..264).any(ink));
++        assert!((200..262).any(ink));
+     }
+ 
+     #[test]
+diff --git a/crates/larp-overlay/src/perf/graph.rs b/crates/larp-overlay/src/perf/graph.rs
+index d18a843..6981de8 100644
+--- a/crates/larp-overlay/src/perf/graph.rs
++++ b/crates/larp-overlay/src/perf/graph.rs
+@@ -1,5 +1,5 @@
+ use super::PerfView;
+-use super::draw::{left, low, right};
++use super::draw::{left, right};
+ use super::layout::{CAPTION, LABEL, PAD, ROW, VALUE};
+ use crate::text::{Face, TextStyle, fit};
+ use crate::{Canvas, Point, Rect, Rgb, Theme};
+@@ -90,25 +90,19 @@ fn caption(c: &mut Canvas, t: &Theme, r: Rect, view: &PerfView) {
+     let y = r.y + CAPTION - ROW / 2.0;
+     let label = if view.frame_generation.is_some() { "Real frame time" } else { "Frame time" };
+     let start = left(c, r.x + PAD, y, label, LABEL, t.muted);
+-    let mut end = r.right() - PAD;
+-    if view.full.is_none() {
+-        if let Some(lows) = view.lows {
+-            let x = right(c, end, y, &low(lows.one_percent_ms), VALUE, t.fg);
+-            end = right(c, x, y, "1% low ", LABEL, t.muted) - 10.0;
+-        }
+-        if let Some(ms) = view.frame_ms {
+-            left(c, start, y, &fit(&format!(" {ms:.1} ms"), VALUE, end - start), VALUE, t.fg);
+-        }
+-    } else if let Some(ms) = view.frame_ms {
++    let end = r.right() - PAD;
++    if let Some(ms) = view.frame_ms {
+         right(c, end, y, &fit(&format!("{ms:.1} ms"), VALUE, end - start - 10.0), VALUE, t.fg);
+     }
+ }
+ 
+ pub(super) fn draw(c: &mut Canvas, t: &Theme, r: Rect, view: &PerfView) {
+-    c.surface(r, 0.0, t.panel);
+     caption(c, t, r, view);
+-    let axis = if view.full.is_some() { AXIS } else { 0.0 };
+-    let plot = Rect::new(r.x + axis, r.y + CAPTION, r.width - axis, r.height - CAPTION);
++    plot(c, t, Rect::new(r.x + AXIS, r.y + CAPTION, r.width - AXIS - PAD + 2.0, r.height - CAPTION), view);
++}
++
++/// The line alone; the full panel's has a scale beside it.
++pub(super) fn plot(c: &mut Canvas, t: &Theme, plot: Rect, view: &PerfView) {
+     let (samples, threshold) = trace(&view.frames_ms, plot.width);
+     let longest = samples.iter().copied().fold(0.0, f32::max);
+     // Keep ordinary frames readable even when a loading stall hits the ceiling.
+@@ -141,23 +135,14 @@ pub(super) fn draw(c: &mut Canvas, t: &Theme, r: Rect, view: &PerfView) {
+         Point::new(x, y(v))
+     }).collect();
+     c.clipped(plot, |c| {
+-        let mut fill = points.clone();
+-        fill.push(Point::new(plot.right() - inset, plot.bottom()));
+-        fill.push(Point::new(plot.x + inset, plot.bottom()));
+-        c.polygon(&fill, t.panel.mix(t.accent, 0.2));
+-        c.line(&points, 1.8, t.accent);
++        c.line(&points, 1.5, t.accent);
+ 
+         let color = spike_color(t);
+         let base = y(threshold);
+         for spike in peaks(&samples, threshold) {
+-            let mut path = cap(&points, &spike, base);
+-            let n = path.len();
+-            // Close the fill at the threshold even for a spike at either edge.
+-            path.push(Point::new(path[n - 1].x, base));
+-            path.push(Point::new(path[0].x, base));
+-            c.polygon(&path, t.panel.mix(color, 0.30));
++            let path = cap(&points, &spike, base);
+             c.clipped(Rect::new(plot.x, plot.y, plot.width, base - plot.y), |c| {
+-                c.line(&path[..n], 2.0, color);
++                c.line(&path, 1.8, color);
+             });
+         }
+     });
+@@ -185,10 +170,10 @@ mod tests {
+         let mut view = PerfView { frames_ms: vec![16.0; 480], ..Default::default() };
+         view.frames_ms[0] = 41.7;
+         view.frames_ms[479] = 41.7;
+-        for axis in [0, AXIS as usize] {
++        for axis in [PAD as usize - 2, AXIS as usize] {
+             let picture = view.draw(&Theme::EMBER, 1.0);
+             let width = picture.width as usize;
+-            for range in [axis..axis + 4, width - 4..width] {
++            for range in [axis..axis + 4, width - PAD as usize - 2..width - PAD as usize + 2] {
+                 let colored_rows = picture.pixels.chunks_exact(width)
+                     .filter(|row| row[range.clone()].contains(&Theme::EMBER.danger.0)).count();
+                 assert!(colored_rows >= 5, "only {colored_rows} rows at {range:?}");
+@@ -247,14 +232,15 @@ mod tests {
+         let theme = &Theme::EMBER;
+         let rect = Rect::new(0.0, 0.0, 281.0, CAPTION + 100.0);
+         let mut canvas = Canvas::new(crate::Size::new(rect.width, rect.height), 1.0, theme.bg);
+-        draw(&mut canvas, theme, rect, &view);
++        plot(&mut canvas, theme, Rect::new(PAD - 2.0, CAPTION, rect.width - 2.0 * PAD + 4.0, 100.0), &view);
+         let picture = canvas.finish(0.0);
+         let mut plot = picture.pixels.chunks_exact(281).skip(CAPTION as usize);
+         // Above the 16 ms trace only the narrow spike should disturb the panel.
+         assert!(plot.next().unwrap()[132..149].contains(&theme.danger.0));
+         for row in plot.take(81) {
+-            assert!(row[..130].iter().chain(&row[151..]).all(|&pixel| pixel == theme.panel.0));
++            assert!(row[..130].iter().chain(&row[151..]).all(|&pixel| pixel == theme.bg.0));
+         }
+-        assert_eq!(picture.pixels[(CAPTION as usize + 86) * 281 + 20], theme.panel.mix(theme.accent, 0.2).0);
++        // Nothing is filled in under the line.
++        assert_eq!(picture.pixels[(CAPTION as usize + 94) * 281 + 60], theme.bg.0);
+     }
+ }
+diff --git a/crates/larp-overlay/src/perf/layout.rs b/crates/larp-overlay/src/perf/layout.rs
+index 094bc9e..827c8ed 100644
+--- a/crates/larp-overlay/src/perf/layout.rs
++++ b/crates/larp-overlay/src/perf/layout.rs
+@@ -2,7 +2,8 @@ use super::{Cpu, FrameGeneration, FrameWarp, Full, Lows, PerfView, Pipelines, Vr
+ use crate::text::{self, Face, TextStyle};
+ use crate::{Pool, Rect, Size, count};
+ 
+-pub(super) const PAD: f32 = 16.0;
++pub(super) const CORNER: f32 = 14.0;
++pub(super) const PAD: f32 = 18.0;
+ pub(super) const ROW: f32 = 19.0;
+ pub(super) const CAPTION: f32 = 6.0 + ROW;
+ pub(super) const LABEL: TextStyle = TextStyle::new(Face::Regular, 13.5);
+@@ -34,6 +35,11 @@ pub(super) struct Layout<'a> {
+ }
+ 
+ pub(super) enum Block<'a> {
++    /// The compact panel: the frame rate as a speed sign.
++    Sign { displayed: Option<f32>, under: String },
++    Trace(&'a PerfView),
++    /// A yellow plate under the sign.
++    Plate { lines: Vec<String>, urgent: bool },
+     Header(&'a str),
+     Rate { displayed: f32, real: Option<f32> },
+     Resolution(Option<([u32; 2], [u32; 2])>, Option<&'a FrameGeneration>),
+@@ -49,9 +55,12 @@ pub(super) enum Block<'a> {
+ impl<'a> Layout<'a> {
+     pub fn new(view: &'a PerfView) -> Self {
+         let full = view.full.as_deref();
+-        let width = if full.is_some() { 316.0 } else { 280.0 };
++        if full.is_none() {
++            return Self::sign(view);
++        }
++        let width = 316.0;
+         let mut layout = Self { size: Size::new(width, 0.0), blocks: Vec::with_capacity(20) };
+-        layout.push(12.0, ROW, Block::Header(&view.version));
++        layout.push(14.0, ROW, Block::Header(&view.version));
+         let fg = view.frame_generation.as_ref();
+         if let Some(displayed) = fg.map(|f| f.fps).or(view.fps) {
+             layout.push(8.0, 40.0, Block::Rate { displayed, real: fg.and(view.fps) });
+@@ -85,11 +94,32 @@ impl<'a> Layout<'a> {
+             }
+             layout.pipelines(full.pipelines);
+             layout.size.height += 14.0;
+-        } else if view.frames_ms.is_empty() {
+-            layout.size.height += 12.0;
+-        } else {
+-            let gap = if view.limiter.is_some() { 0.0 } else { 10.0 };
+-            layout.push(gap, CAPTION + 38.0, Block::Graph(view));
++        }
++        layout
++    }
++
++    /// One large number that reads at a glance, and a line that shows how even it is.
++    fn sign(view: &'a PerfView) -> Self {
++        const WIDTH: f32 = 148.0;
++        let fg = view.frame_generation.as_ref();
++        let under = match (fg, view.fps, view.frame_ms) {
++            (Some(_), Some(real), _) => format!("{:.0} real", real.clamp(0.0, 9999.0)),
++            (_, _, Some(ms)) if ms.is_finite() => format!("{ms:.1} ms"),
++            _ => String::new(),
++        };
++        let graph = !view.frames_ms.is_empty();
++        let height = if graph { 146.0 } else { 104.0 };
++        let sign = Block::Sign { displayed: fg.map(|f| f.fps).or(view.fps), under };
++        let mut layout = Self { size: Size::new(WIDTH, height), blocks: vec![(Rect::new(0.0, 0.0, WIDTH, height), sign)] };
++        if graph {
++            layout.blocks.push((Rect::new(PAD - 2.0, 98.0, WIDTH - 2.0 * PAD + 4.0, 34.0), Block::Trace(view)));
++        }
++        if let Some(limit) = &view.limiter {
++            let text = limit.figure.as_ref().map_or_else(|| limit.headline.clone(), |f| format!("{}, {f}", limit.headline));
++            let lines = text::wrap(&text, VALUE, WIDTH - 24.0, 4);
++            let plate = Rect::new(0.0, height, WIDTH, 17.0 + ROW * lines.len() as f32);
++            layout.size.height = plate.bottom();
++            layout.blocks.push((plate, Block::Plate { lines, urgent: limit.urgent }));
+         }
+         layout
+     }
+@@ -132,7 +162,7 @@ impl<'a> Layout<'a> {
+         if let Some(vram) = &full.vram {
+             let rows = pool_rows(&vram.pools, self.size.width - 2.0 * PAD).count() as f32;
+             let legend = if rows > 0.0 { 8.0 + rows * (ROW + 1.0) - 1.0 } else { 0.0 };
+-            self.push(12.0, ROW + 6.0 + 8.0 + legend, Block::Memory(vram));
++            self.push(12.0, ROW + 6.0 + 4.0 + legend, Block::Memory(vram));
+             if vram.budget > 0 && vram.target.is_some_and(|target| target > 0 && target != vram.budget) {
+                 self.line(4.0, "Windows budget", format!("{:.1} GB", gb(vram.budget)), vram.used > vram.budget);
+             }
+diff --git a/crates/larp-overlay/src/settings.rs b/crates/larp-overlay/src/settings.rs
+index c4d172a..e6dad78 100644
+--- a/crates/larp-overlay/src/settings.rs
++++ b/crates/larp-overlay/src/settings.rs
+@@ -12,7 +12,8 @@ mod layout;
+ mod tests;
+ 
+ /// The panel's size; it is always the same.
+-pub const SIZE: Size = Size::new(1060.0, 630.0);
++/// A column for the side of the picture, so the game stays in view while it changes.
++pub const SIZE: Size = Size::new(456.0, 868.0);
+ 
+ #[derive(Debug, Clone, PartialEq)]
+ pub struct SettingsView {
+@@ -21,6 +22,8 @@ pub struct SettingsView {
+     pub tab: usize,
+     pub limiter: Option<Limiter>,
+     pub fps: Option<f32>,
++    /// The frame rate when the menu was opened, to show what the changes did.
++    pub before: Option<f32>,
+     pub vram: Option<Vram>,
+     pub rows: Vec<Row>,
+     /// The index in `rows` of the selected setting.
+diff --git a/crates/larp-overlay/src/settings/draw.rs b/crates/larp-overlay/src/settings/draw.rs
+index 165745a..563c16b 100644
+--- a/crates/larp-overlay/src/settings/draw.rs
++++ b/crates/larp-overlay/src/settings/draw.rs
+@@ -1,23 +1,24 @@
+ use super::layout::*;
+ use super::{Control, Row, Setting, SettingsView, Target, SIZE};
+-use crate::text::{baseline, fit, measure, Face, TextStyle};
++use crate::text::{baseline, fit, measure, wrap, Face, TextStyle};
+ use crate::widgets::{self, ButtonLook, Stepper};
+-use crate::{Canvas, Picture, Point, Rect, Rgb, Theme, Vram};
++use crate::{Canvas, Limiter, Picture, Point, Rect, Rgb, Theme, Vram};
++
++const CORNER: f32 = 18.0;
+ 
+ pub(super) fn panel(view: &SettingsView, theme: &Theme, scale: f32, opacity: u32) -> Picture {
+     let mut canvas = Canvas::panel(SIZE, scale, theme.bg, opacity);
+     header(&mut canvas, theme, view);
+-    lead(&mut canvas, theme, view);
++    now(&mut canvas, theme, view);
+     list(&mut canvas, theme, view);
+-    if let Some(memory) = &view.vram {
+-        vram(&mut canvas, theme, memory);
+-    }
+     if view.info != Default::default() {
+         info(&mut canvas, theme, view);
+     }
++    if let Some(limit) = &view.limiter {
++        limiter(&mut canvas, theme, limit);
++    }
+     footer(&mut canvas, theme, view);
+-    canvas.outline(PANEL, 10.0, 1.0, theme.line);
+-    canvas.finish(10.0)
++    canvas.finish(CORNER)
+ }
+ 
+ fn text(c: &mut Canvas, x: f32, y: f32, s: &str, style: TextStyle, colour: Rgb) -> f32 {
+@@ -29,62 +30,76 @@ fn centred(c: &mut Canvas, rect: Rect, s: &str, style: TextStyle, colour: Rgb) {
+     text(c, rect.center().x - measure(&s, style) / 2.0, rect.center().y, &s, style, colour);
+ }
+ 
++/// The name, the way out, and the pages as tabs on the sign.
+ fn header(c: &mut Canvas, t: &Theme, view: &SettingsView) {
+-    widgets::logo(c, t, Point::new(LOGO.x, LOGO.y), LOGO.width);
++    let y = LOGO.center().y;
++    let end = LOGO.x + widgets::brand(c, t, Point::new(LOGO.x, y), LOGO.width);
++    text(c, end + 9.0, y + 2.0, &fit(&view.version, NOTE, 90.0), NOTE, t.subtle);
++    let style = TextStyle::new(Face::Regular, 14.0);
++    let ink = if view.hover == Some(Target::Close) { t.fg } else { t.muted };
++    let x = CLOSE.right() - 8.0 - measure("Close", style);
++    text(c, x, y, "Close", style, ink);
++    let key = TextStyle::new(Face::Bold, 13.0);
++    text(c, x - 8.0 - measure("Esc", key), y, "Esc", key, t.fg);
+     for (i, rect) in tabs(view) {
+-        let colour = if i == view.tab {
+-            widgets::accent_slab(c, t, slab(rect));
+-            t.on_accent
+-        } else if view.hover == Some(Target::Tab(i)) {
+-            t.fg
+-        } else {
+-            t.muted
+-        };
+-        centred(c, rect.inset(5.0), &view.tabs[i], TAB, colour);
++        let chosen = i == view.tab;
++        if chosen {
++            // Its lower corners disappear behind the sign.
++            c.surface(Rect { height: rect.height + 10.0, ..rect }, 8.0, t.ok);
++        }
++        let colour = if chosen || view.hover == Some(Target::Tab(i)) { t.fg } else { t.muted };
++        centred(c, rect, &view.tabs[i], TAB, colour);
++    }
++}
++
++/// The sign: how fast the game runs now, what your changes did, and the memory.
++fn now(c: &mut Canvas, t: &Theme, view: &SettingsView) {
++    widgets::sign(c, SIGN, 11.0, t.ok, t.fg);
++    let pale = t.ok.mix(t.fg, 0.86);
++    let mut x = SIGN.x + 20.0;
++    let middle = SIGN.center().y;
++    if let Some(fps) = view.fps.filter(|v| v.is_finite() && *v >= 0.0) {
++        let number = TextStyle::new(Face::Heading, 40.0);
++        x += text(c, x, middle, &format!("{:.0}", fps.min(9999.0)), number, t.fg) + 7.0;
++        x += c.text(Point::new(x, baseline(middle, number)), "FPS", TextStyle::new(Face::SemiBold, 15.0), t.fg) + 16.0;
++        let room = VRAM.x - 14.0 - x;
++        let lines = wrap(&effect(fps, view.before), NOTE, room, 3);
++        let mut y = middle - (lines.len() as f32 - 1.0) * 8.5;
++        for line in lines {
++            text(c, x, y, &line, NOTE, pale);
++            y += 17.0;
++        }
+     }
+-    let hover = view.hover == Some(Target::Close);
+-    if hover {
+-        c.rounded(CLOSE, 7.0, t.surface);
++    if let Some(memory) = &view.vram {
++        // On the sign, the bar's gaps and rest are the sign's own green.
++        let on = Theme { bg: t.ok, muted: pale, line_strong: t.ok.mix(t.fg, 0.32), ..*t };
++        vram(c, &on, memory);
+     }
+-    let style = TextStyle::new(Face::SemiBold, 15.0);
+-    let y = CLOSE.center().y;
+-    let x = CLOSE.x + 10.0;
+-    let width = text(c, x, y, "Close", style, if hover { t.fg } else { t.muted });
+-    widgets::key_cap(c, t, Point::new(x + width + 8.0, y), "Esc");
+ }
+ 
+-fn lead(c: &mut Canvas, t: &Theme, view: &SettingsView) {
+-    for y in [LEAD.y, LEAD.bottom() - 1.0] {
+-        c.fill(rule(LEAD.x, y, LEAD.right()), t.line);
++/// What the changes made since the menu opened did to the frame rate.
++fn effect(fps: f32, before: Option<f32>) -> String {
++    let change = before.filter(|v| v.is_finite()).map_or(0.0, |v| (fps - v).round());
++    if change >= 2.0 {
++        format!("{change:.0} more than when you opened this")
++    } else if change <= -2.0 {
++        format!("{:.0} less than when you opened this", -change)
++    } else {
++        "Change something and watch it here".into()
+     }
+-    let middle = LEAD.center().y;
+-    let mut width = LEAD.width;
+-    if let Some(fps) = view.fps.filter(|v| v.is_finite() && *v >= 0.0) {
+-        let unit = TextStyle::new(Face::ItalicBold, 14.0);
+-        let number = TextStyle::new(Face::ItalicBlack, 32.0);
+-        let y = baseline(middle, number);
+-        let unit_x = LEAD.right() - measure("FPS", unit);
+-        let digits = format!("{fps:.0}");
+-        let x = unit_x - 6.0 - measure(&digits, number);
+-        c.text(Point::new(x, y), &digits, number, t.fg);
+-        c.text(Point::new(unit_x, y), "FPS", unit, t.muted);
+-        width = x - EDGE - 16.0;
++}
++
++fn limiter(c: &mut Canvas, t: &Theme, limit: &Limiter) {
++    let mut headline = limit.headline.clone();
++    if let Some(figure) = limit.figure.as_ref().filter(|s| !s.is_empty()) {
++        headline = format!("{headline}, {figure}");
+     }
+-    if let Some(limit) = &view.limiter {
+-        let mut detail = String::new();
+-        for s in [&limit.figure, &limit.tip].into_iter().flatten().filter(|s| !s.is_empty()) {
+-            if !detail.is_empty() {
+-                detail.push(' ');
+-            }
+-            detail.push_str(s);
+-            if !s.ends_with(['.', '!', '?']) {
+-                detail.push('.');
+-            }
+-        }
+-        let y = if detail.is_empty() { middle } else { middle - 9.5 };
+-        let colour = if limit.urgent { t.warn } else { t.fg };
+-        text(c, EDGE, y, &fit(&limit.headline, TITLE, width), TITLE, colour);
+-        text(c, EDGE, middle + 11.5, &fit(&detail, NOTE, width), NOTE, t.muted);
++    c.fill(rule(EDGE, LIMIT_Y, EDGE + INNER), t.line);
++    let mut y = LIMIT_Y + 18.0;
++    text(c, EDGE, y, &fit(&headline, VALUE, INNER), VALUE, if limit.urgent { t.warn } else { t.fg });
++    for line in wrap(limit.tip.as_deref().unwrap_or_default(), NOTE, INNER, 2) {
++        y += NOTE_HEIGHT;
++        text(c, EDGE, y, &line, NOTE, t.muted);
+     }
+ }
+ 
+@@ -94,7 +109,7 @@ fn list(c: &mut Canvas, t: &Theme, view: &SettingsView) {
+         for (i, rect, line) in list.visible_rows() {
+             match &view.rows[i] {
+                 Row::Heading { title, major, .. } => {
+-                    let style = if *major { TITLE } else { TextStyle::new(Face::Bold, 15.0) };
++                    let style = if *major { TITLE } else { TextStyle::new(Face::SemiBold, 13.5) };
+                     // Wait until the heading clears the footer, including descenders.
+                     let y = rect.y + line.title_middle;
+                     if y + NOTE_HEIGHT / 2.0 > LIST.bottom() {
+@@ -104,7 +119,7 @@ fn list(c: &mut Canvas, t: &Theme, view: &SettingsView) {
+                     if *major {
+                         c.fill(rule(LABEL_X, rect.y, right), t.line);
+                     }
+-                    text(c, LABEL_X, y, &fit(title, style, right - LABEL_X), style, t.fg);
++                    text(c, LABEL_X, y, &fit(title, style, right - LABEL_X), style, if *major { t.fg } else { t.accent });
+                     let mut y = rect.y + line.note_top;
+                     for note in &line.notes {
+                         text(c, LABEL_X, y + NOTE_HEIGHT / 2.0, note, NOTE, t.muted);
+@@ -129,11 +144,10 @@ fn row(c: &mut Canvas, t: &Theme, view: &SettingsView, i: usize, rect: Rect, set
+     let y = rect.center().y;
+     let control = control_rect(&setting.control, y);
+     let label = label(setting, control);
+-    text(c, LABEL_X, y, &label.text, LABEL, t.fg);
+-    if let (Some(tag), Some(bounds)) = (&setting.tag, label.tag) {
+-        let (line, ink) = if tag.warn { (t.warn, t.warn) } else { (t.line_strong, t.muted) };
+-        c.outline(bounds, 5.0, 1.0, line);
+-        centred(c, bounds.inset(4.0), &tag.text, TAG, ink);
++    text(c, LABEL_X, label.y, &label.text, LABEL, t.fg);
++    if let (Some(tag), Some(at)) = (&setting.tag, label.tag) {
++        let room = control.x - LABEL_X - 10.0;
++        text(c, at.x, at.y, &fit(&tag.text, TAG, room), TAG, if tag.warn { t.warn } else { t.subtle });
+     }
+     if let Some(dot) = label.dot {
+         c.circle(dot, DOT_RADIUS, t.accent);
+@@ -156,13 +170,13 @@ fn row(c: &mut Canvas, t: &Theme, view: &SettingsView, i: usize, rect: Rect, set
+         }
+         Control::Switch(on) => {
+             if hover == Some(Target::Switch(i)) {
+-                c.rounded(highlight(control), 16.0, t.hover);
++                c.outline(highlight(control), 16.0, 1.0, t.line_strong);
+             }
+             widgets::switch(c, t, control, *on);
+         }
+         Control::Slider { value, fraction } => {
+             if matches!(hover, Some(Target::Slider(n, _)) if n == i) {
+-                c.rounded(highlight(control), 7.0, t.hover);
++                c.outline(highlight(control), 8.0, 1.0, t.line_strong);
+             }
+             widgets::slider(c, t, control, *fraction);
+             let bounds = slider_value(control);
+@@ -178,53 +192,29 @@ fn row(c: &mut Canvas, t: &Theme, view: &SettingsView, i: usize, rect: Rect, set
+     }
+ }
+ 
+-fn card(c: &mut Canvas, t: &Theme, rect: Rect) {
+-    c.surface(rect, 10.0, t.panel);
+-    c.outline(rect, 10.0, 1.0, t.line);
+-}
+-
+-fn vram_suffix(target: Option<u64>, budget: u64) -> String {
+-    let (limit, label) = match target {
+-        Some(n) if n > 0 => (n, "target"),
+-        _ if budget > 0 => (budget, "budget"),
+-        _ => return " GiB".into(),
+-    };
+-    format!(" / {:.1} GiB {label}", limit as f64 / 1_073_741_824.0)
+-}
+-
+-#[test]
+-fn vram_label_distinguishes_target_from_budget_and_fits_the_card() {
+-    let gib = 1u64 << 30;
+-    assert_eq!(vram_suffix(Some(12 * gib), 16 * gib), " / 12.0 GiB target");
+-    assert_eq!(vram_suffix(None, 16 * gib), " / 16.0 GiB budget");
+-    assert_eq!(vram_suffix(Some(0), 16 * gib), " / 16.0 GiB budget");
+-    assert_eq!(vram_suffix(Some(0), 0), " GiB");
+-    let bold = TextStyle::new(Face::Bold, BODY.size);
+-    for target in [None, Some(128 * gib)] {
+-        let suffix = vram_suffix(target, 128 * gib);
+-        let width = measure("VRAM used", bold) + measure("128.0", bold) + measure(&suffix, BODY);
+-        assert!(width + 8.0 <= BAR.width, "VRAM row needs {width} pixels");
+-    }
+-}
+-
+ fn vram(c: &mut Canvas, t: &Theme, memory: &Vram) {
+-    card(c, t, VRAM);
+-    let y = VRAM.y + 24.0;
+-    let bold = TextStyle::new(Face::Bold, BODY.size);
+-    text(c, BAR.x, y, "VRAM used", bold, t.fg);
+     let gb = |bytes: u64| bytes as f64 / 1_073_741_824.0;
+-    let suffix = vram_suffix(memory.target, memory.budget);
+-    let x = BAR.right() - measure(&suffix, BODY);
++    let limit = memory.target.filter(|&n| n > 0).unwrap_or(memory.budget);
++    let of = if limit > 0 { format!(" / {:.0} GB", gb(limit)) } else { " GB".into() };
++    let y = VRAM.y + 14.0;
++    text(c, VRAM.x, y, "VRAM", TAG, t.muted);
++    let x = VRAM.right() - measure(&of, TAG);
++    text(c, x, y, &of, TAG, t.muted);
+     let used = format!("{:.1}", gb(memory.used));
+-    text(c, x - measure(&used, bold), y, &used, bold, t.fg);
+-    text(c, x, y, &suffix, BODY, t.muted);
++    text(c, x - measure(&used, TAG), y, &used, TAG, if limit > 0 && memory.used > limit { t.warn } else { t.fg });
+     widgets::vram_bar(c, t, BAR, memory);
+ }
+ 
++#[test]
++fn vram_figures_fit_the_side() {
++    let widest = measure("VRAM", TAG) + measure("128.0", TAG) + measure(" / 128 GB", TAG);
++    assert!(widest + 4.0 <= VRAM.width, "needs {widest}");
++}
++
+ fn info(c: &mut Canvas, t: &Theme, view: &SettingsView) {
+     let layout = InfoCard::new(view);
+-    card(c, t, layout.rect);
+-    let x = layout.rect.x + INSET;
++    c.fill(rule(EDGE, INFO - 2.0, EDGE + INNER), t.line);
++    let x = layout.rect.x;
+     let mut y = layout.title_y + TITLE_HEIGHT / 2.0;
+     for title in &layout.title {
+         text(c, x, y, title, TITLE, t.fg);
+@@ -240,38 +230,35 @@ fn info(c: &mut Canvas, t: &Theme, view: &SettingsView) {
+         text(c, x, y, line, BODY, t.muted);
+         y += NOTE_HEIGHT;
+     }
+-    y = layout.facts_y + NOTE_HEIGHT / 2.0;
+-    for (label, value) in view.info.facts.iter().take(layout.fact_count) {
+-        let label = fit(label, BODY, INNER / 2.0);
+-        let width = text(c, x, y, &label, BODY, t.muted);
+-        let style = TextStyle::new(Face::SemiBold, BODY.size);
+-        let value = fit(value, style, INNER - width - 14.0);
+-        text(c, x + INNER - measure(&value, style), y, &value, style, t.fg);
+-        y += FACT_HEIGHT;
++    let width = (INNER - FACT_GAP * (layout.fact_columns - 1) as f32) / layout.fact_columns as f32;
++    for (i, (label, value)) in view.info.facts.iter().take(layout.fact_count).enumerate() {
++        let y = layout.facts_y + NOTE_HEIGHT / 2.0 + (i / layout.fact_columns) as f32 * FACT_HEIGHT;
++        let x = x + (i % layout.fact_columns) as f32 * (width + FACT_GAP);
++        let value = fit(value, FACT, width * 0.75);
++        let label = fit(label, BODY, width - measure(&value, FACT) - 10.0);
++        text(c, x, y, &label, BODY, t.muted);
++        text(c, x + width - measure(&value, FACT), y, &value, FACT, t.fg);
+     }
+     if let Some(rect) = layout.reset {
+         widgets::button(c, t, rect, RESET, ButtonLook::Plain, view.hover == Some(Target::Reset), false);
+     }
+ }
+ 
++/// The keys, or what just happened.
+ fn footer(c: &mut Canvas, t: &Theme, view: &SettingsView) {
+-    c.surface(FOOT, 0.0, t.panel);
+-    c.fill(rule(FOOT.x, FOOT.y, FOOT.right()), t.line);
+-    let style = TextStyle::new(Face::SemiBold, 14.0);
+-    let y = FOOT.center().y;
+-    let version = fit(&format!("VODKA {}", view.version), style, 240.0);
+-    let left = EDGE + text(c, EDGE, y, &version, style, t.muted) + 22.0;
+-    let mut x = FOOT.right() - EDGE;
+-    for hint in view.hints.iter().rev() {
+-        let start = x - widgets::key_hint_width(hint);
+-        if start < left {
++    let y = FOOT.center().y - 3.0;
++    if let Some(status) = &view.status {
++        let style = TextStyle::new(Face::SemiBold, 14.5);
++        text(c, EDGE, y, &fit(&status.text, style, INNER), style, if status.problem { t.danger } else { t.accent });
++        return;
++    }
++    let mut x = EDGE;
++    for hint in &view.hints {
++        let width = widgets::key_hint_width(hint);
++        if x + width > EDGE + INNER {
+             break;
+         }
+-        widgets::key_hint(c, t, Point::new(start, y), hint);
+-        x = start - 15.0;
+-    }
+-    if let Some(status) = &view.status {
+-        let s = fit(&status.text, style, (x - left - 7.0).max(0.0));
+-        text(c, left, y, &s, style, if status.problem { t.danger } else { t.fg });
++        widgets::key_hint(c, t, Point::new(x, y), hint);
++        x += width + 20.0;
+     }
+ }
+diff --git a/crates/larp-overlay/src/settings/layout.rs b/crates/larp-overlay/src/settings/layout.rs
+index 7a4ace6..ab27678 100644
+--- a/crates/larp-overlay/src/settings/layout.rs
++++ b/crates/larp-overlay/src/settings/layout.rs
+@@ -5,52 +5,49 @@ use super::{Control, Info, Row, Setting, SettingsView, Target, SIZE};
+ use crate::text::{fit, measure, wrap, Face, TextStyle};
+ use crate::{widgets, Point, Rect};
+ 
+-pub(super) const EDGE: f32 = 26.0;
+-pub(super) const PANEL: Rect = Rect::new(0.0, 0.0, SIZE.width, SIZE.height);
+-pub(super) const LEAD: Rect = Rect::new(EDGE, 58.0, SIZE.width - EDGE * 2.0, 56.0);
+-const FOOT_HEIGHT: f32 = 52.0;
+-pub(super) const FOOT: Rect = Rect::new(0.0, SIZE.height - FOOT_HEIGHT, SIZE.width, FOOT_HEIGHT);
+-const MARK: f32 = 28.0;
+-pub(super) const LOGO: Rect = Rect::new(EDGE, (LEAD.y - MARK) / 2.0, MARK, MARK);
+-const CLOSE_WIDTH: f32 = 102.0;
+-const TAB_HEIGHT: f32 = 36.0;
+-pub(super) const CLOSE: Rect =
+-    Rect::new(SIZE.width - 16.0 - CLOSE_WIDTH, (LEAD.y - TAB_HEIGHT) / 2.0, CLOSE_WIDTH, TAB_HEIGHT);
+-pub(super) const TAB: TextStyle = TextStyle::new(Face::ItalicBold, 18.0);
++pub(super) const EDGE: f32 = 24.0;
++pub(super) const LOGO: Rect = Rect::new(20.0, 13.0, 28.0, 28.0);
++pub(super) const CLOSE: Rect = Rect::new(SIZE.width - 16.0 - 92.0, 9.0, 92.0, 36.0);
++pub(super) const TAB: TextStyle = TextStyle::new(Face::SemiBold, 14.0);
+ pub(super) const TITLE: TextStyle = TextStyle::new(Face::Heading, 18.0);
+ pub(super) const NOTE: TextStyle = TextStyle::new(Face::Regular, 14.0);
+-pub(super) const VALUE: TextStyle = TextStyle::new(Face::SemiBold, 15.5);
++pub(super) const VALUE: TextStyle = TextStyle::new(Face::SemiBold, 15.0);
+ pub(super) const BODY: TextStyle = TextStyle::new(Face::Regular, 14.5);
+-pub(super) const RESET: &str = "Reset to default";
++pub(super) const RESET: &str = "Reset";
+ 
++/// The green sign under the tabs: what the game does right now.
++pub(super) const SIGN: Rect = Rect::new(10.0, 90.0, SIZE.width - 20.0, 76.0);
++
++/// The exit tabs on top of the sign, side by side over its whole width.
+ pub(super) fn tabs(view: &SettingsView) -> impl Iterator<Item = (usize, Rect)> + '_ {
+-    const GAP: f32 = 2.0;
+-    let mut x = LOGO.right() + 16.0;
+-    view.tabs.iter().enumerate().map(move |(i, name)| {
+-        let available = (CLOSE.x - x) / (view.tabs.len() - i) as f32 - GAP;
+-        let width = (measure(name, TAB) + 32.0).min(available.max(0.0));
+-        let rect = Rect::new(x, CLOSE.y, width, CLOSE.height);
+-        x = rect.right() + GAP;
++    let widths: Vec<_> = view.tabs.iter().map(|tab| measure(tab, TAB)).collect();
++    let room = SIGN.width - 16.0;
++    let padding = ((room - widths.iter().sum::<f32>()) / widths.len().max(1) as f32).clamp(8.0, 26.0);
++    let shrink = (room / (widths.iter().sum::<f32>() + padding * widths.len() as f32)).min(1.0);
++    let mut x = SIGN.x + 8.0;
++    widths.into_iter().enumerate().map(move |(i, width)| {
++        let rect = Rect::new(x, 54.0, (width + padding) * shrink, SIGN.y - 54.0);
++        x = rect.right();
+         (i, rect)
+     })
+ }
+ 
+-const CARD_WIDTH: f32 = 296.0;
+-const SIDE: f32 = SIZE.width - EDGE - CARD_WIDTH;
+-const TOP: f32 = LEAD.y + LEAD.height;
+-pub(super) const VRAM: Rect = Rect::new(SIDE, TOP + 14.0, CARD_WIDTH, 68.0);
+-pub(super) const INSET: f32 = 18.0;
+-pub(super) const INNER: f32 = CARD_WIDTH - 2.0 * INSET;
+-pub(super) const BAR: Rect = Rect::new(SIDE + INSET, VRAM.y + 43.0, INNER, 8.0);
+-const LIST_X: f32 = 12.0;
+-pub(super) const LIST: Rect = Rect::new(LIST_X, TOP, SIDE - 22.0 - LIST_X, FOOT.y - TOP);
++pub(super) const FOOT: Rect = Rect::new(0.0, SIZE.height - 38.0, SIZE.width, 38.0);
++pub(super) const VRAM: Rect = Rect::new(SIGN.x + SIGN.width - 20.0 - 126.0, SIGN.y + 17.0, 126.0, 42.0);
++pub(super) const BAR: Rect = Rect::new(VRAM.x, VRAM.y + VRAM.height - 10.0, VRAM.width, 4.0);
++/// The words about the chosen setting, under the list.
++pub(super) const INFO: f32 = 554.0;
++pub(super) const INNER: f32 = SIZE.width - 2.0 * EDGE;
++/// What holds the frame rate back, under the words.
++pub(super) const LIMIT_Y: f32 = FOOT.y - 70.0;
++pub(super) const LIST: Rect = Rect::new(12.0, SIGN.y + SIGN.height + 8.0, 428.0, INFO - 10.0 - (SIGN.y + SIGN.height + 8.0));
+ const ROW_WIDTH: f32 = LIST.width - 8.0;
+-const RIGHT: f32 = LIST.x + ROW_WIDTH - 8.0;
++const RIGHT: f32 = LIST.x + ROW_WIDTH - 6.0;
+ const VALUE_RIGHT: f32 = RIGHT - 6.0;
+-const VALUE_GAP: f32 = 13.0;
+-const ROW_HEIGHT: f32 = 44.0;
++const VALUE_GAP: f32 = 11.0;
++const ROW_HEIGHT: f32 = 42.0;
+ const BUTTON_HEIGHT: f32 = 34.0;
+-const CONTROL_WIDTH: f32 = 232.0;
++const CONTROL_WIDTH: f32 = 176.0;
+ pub(super) const LABEL_X: f32 = EDGE;
+ pub(super) const NOTE_HEIGHT: f32 = 20.0;
+ pub(super) const TRACK: Rect = Rect::new(LIST.x + ROW_WIDTH, LIST.y, 12.0, LIST.height);
+@@ -91,7 +88,7 @@ impl List {
+                     note_top = offset + title_height + after;
+                     let mut height = note_top;
+                     if let Some(note) = note {
+-                        notes = wrap(note, NOTE, 552.0, 8);
++                        notes = wrap(note, NOTE, ROW_WIDTH - 32.0, 8);
+                         height += notes.len() as f32 * NOTE_HEIGHT + 8.0;
+                     }
+                     height
+@@ -144,18 +141,19 @@ pub(super) fn control_rect(control: &Control, middle: f32) -> Rect {
+     let place = |x: f32, width, height| Rect::new(x - width, middle - height / 2.0, width, height);
+     match control {
+         Control::Switch(_) => place(VALUE_RIGHT, 46.0, 26.0),
+-        // Reserve the widest readout so the track stays put during a drag.
+-        Control::Slider { .. } => place(VALUE_RIGHT - measure("4000 nits", VALUE).ceil() - VALUE_GAP, 164.0, 24.0),
++        // Reserve the widest readout (a fine aim sensitivity) so the track stays put during a drag.
++        Control::Slider { .. } => place(VALUE_RIGHT - measure("0.0001725", VALUE).ceil() - VALUE_GAP, 104.0, 24.0),
+         Control::Key { text, .. } => {
+-            place(RIGHT, (measure(text, VALUE) + 24.0).clamp(120.0, CONTROL_WIDTH), BUTTON_HEIGHT)
++            place(RIGHT, (measure(text, VALUE) + 26.0).clamp(116.0, CONTROL_WIDTH), BUTTON_HEIGHT)
+         }
+         Control::Button(text) => place(RIGHT, button_width(text), BUTTON_HEIGHT),
++        Control::Fixed(text) => place(RIGHT, (measure(text, VALUE) + 16.0).min(CONTROL_WIDTH), BUTTON_HEIGHT),
+         _ => place(RIGHT, CONTROL_WIDTH, BUTTON_HEIGHT),
+     }
+ }
+ 
+ fn button_width(text: &str) -> f32 {
+-    (measure(text, VALUE) + 28.0).min(CONTROL_WIDTH)
++    (measure(text, VALUE) + 36.0).min(CONTROL_WIDTH)
+ }
+ 
+ pub(super) fn slider_value(track: Rect) -> Rect {
+@@ -164,34 +162,30 @@ pub(super) fn slider_value(track: Rect) -> Rect {
+ }
+ 
+ pub(super) const TAG: TextStyle = TextStyle::new(Face::SemiBold, 12.5);
+-pub(super) const LABEL: TextStyle = TextStyle::new(Face::Regular, 15.5);
++pub(super) const LABEL: TextStyle = TextStyle::new(Face::Regular, 15.0);
+ 
+ pub(super) struct Label {
+     pub text: String,
+-    pub tag: Option<Rect>,
++    /// The middle of the label's line. A tag has a line of its own under it.
++    pub y: f32,
++    pub tag: Option<Point>,
+     pub dot: Option<Point>,
+ }
+ 
+ pub(super) fn label(setting: &Setting, control: Rect) -> Label {
+-    const TAG_GAP: f32 = 10.0;
+     const DOT_GAP: f32 = 9.0;
+-    let tag_width = setting.tag.as_ref().map(|s| (measure(&s.text, TAG) + 14.0).min(150.0));
+-    let extra = tag_width.map_or(0.0, |w| w + TAG_GAP)
+-        + if setting.changed { DOT_GAP + 2.0 * DOT_RADIUS } else { 0.0 };
+-    let text = fit(&setting.label, LABEL, control.x - LABEL_X - 16.0 - extra);
++    let extra = if setting.changed { DOT_GAP + 2.0 * DOT_RADIUS } else { 0.0 };
++    let text = fit(&setting.label, LABEL, control.x - LABEL_X - 10.0 - extra);
+     let x = LABEL_X + measure(&text, LABEL);
+-    let y = control.center().y;
+-    let tag = tag_width.map(|w| Rect::new(x + TAG_GAP, y - 10.0, w, 20.0));
+-    let dot = setting.changed.then(|| Point::new(tag.map_or(x, |r| r.right()) + DOT_GAP + DOT_RADIUS, y));
+-    Label { text, tag, dot }
++    let middle = control.center().y;
++    let y = if setting.tag.is_some() { middle - 8.0 } else { middle };
++    let tag = setting.tag.is_some().then(|| Point::new(LABEL_X, middle + 9.0));
++    let dot = setting.changed.then(|| Point::new(x + DOT_GAP + DOT_RADIUS, y));
++    Label { text, y, tag, dot }
+ }
+ 
+ pub(super) const DOT_RADIUS: f32 = 3.5;
+ 
+-pub(super) fn slab(tab: Rect) -> Rect {
+-    Rect { x: tab.x + 3.0, width: (tab.width - 6.0).max(0.0), ..tab }
+-}
+-
+ pub(super) fn rule(x: f32, y: f32, right: f32) -> Rect {
+     Rect::new(x, y, right - x, 1.0)
+ }
+@@ -204,10 +198,10 @@ pub(super) fn target(view: &SettingsView, at: Point) -> Option<Target> {
+     if CLOSE.contains(at) {
+         return Some(Target::Close);
+     }
+-    if at.y < LEAD.y {
++    if at.y < SIGN.y {
+         return tabs(view).find(|(_, rect)| rect.contains(at)).map(|(i, _)| Target::Tab(i));
+     }
+-    if at.x >= SIDE && view.info.reset && InfoCard::new(view).reset.is_some_and(|r| r.contains(at)) {
++    if at.y >= INFO && view.info.reset && InfoCard::new(view).reset.is_some_and(|r| r.contains(at)) {
+         return Some(Target::Reset);
+     }
+     if !LIST.contains(at) && !TRACK.contains(at) {
+@@ -241,7 +235,9 @@ pub(super) fn target(view: &SettingsView, at: Point) -> Option<Target> {
+ }
+ 
+ pub(super) const TITLE_HEIGHT: f32 = 23.0;
+-pub(super) const FACT_HEIGHT: f32 = 23.0;
++pub(super) const FACT_HEIGHT: f32 = 21.0;
++pub(super) const FACT_GAP: f32 = 28.0;
++pub(super) const FACT: TextStyle = TextStyle::new(Face::SemiBold, 14.5);
+ 
+ pub(super) struct InfoCard {
+     pub rect: Rect,
+@@ -253,29 +249,37 @@ pub(super) struct InfoCard {
+     pub about_y: f32,
+     pub facts_y: f32,
+     pub fact_count: usize,
++    /// Many short facts stand two side by side.
++    pub fact_columns: usize,
+     pub reset: Option<Rect>,
+ }
+ 
+ impl InfoCard {
+     pub fn new(view: &SettingsView) -> Self {
+-        const BOTTOM: f32 = 15.0;
+-        const BEFORE_FACTS: f32 = 11.0;
+-        const AFTER_NOTICE: f32 = 8.0;
+-        const FACT_MARGINS: f32 = BEFORE_FACTS + 12.0 - (FACT_HEIGHT - NOTE_HEIGHT);
++        const BOTTOM: f32 = 6.0;
++        const BEFORE_FACTS: f32 = 7.0;
++        const AFTER_NOTICE: f32 = 6.0;
++        const FACT_MARGINS: f32 = BEFORE_FACTS;
+         let Info { title, notice, about, facts, reset } = &view.info;
+-        let y = if view.vram.is_some() { VRAM.bottom() + 10.0 } else { VRAM.y };
+-        let title = wrap(title, TITLE, INNER, 2);
+-        let title_y = y + 14.0;
++        let y = INFO;
++        // Reset stands beside the title, where it never moves.
++        let reset = reset.then(|| Rect::new(SIZE.width - EDGE - button_width(RESET), y + 8.0, button_width(RESET), 30.0));
++        let title = wrap(title, TITLE, INNER - reset.map_or(0.0, |r| r.width + 12.0), 1);
++        let title_y = y + 11.0;
+         let notice_y = title_y + title.len() as f32 * TITLE_HEIGHT + 5.0;
+-        let reset_height = if *reset { BUTTON_HEIGHT } else { 0.0 };
+-        let available = FOOT.y - 16.0 - BOTTOM - reset_height - notice_y;
+-        // Reserve space for the facts and reset before wrapping the description.
+-        let fact_count = facts.len().min(((available - FACT_MARGINS - NOTE_HEIGHT) / FACT_HEIGHT) as usize);
+-        let facts_height = if fact_count > 0 { FACT_MARGINS + fact_count as f32 * FACT_HEIGHT } else { 0.0 };
++        let end = if view.limiter.is_some() { LIMIT_Y } else { FOOT.y - 8.0 };
++        let available = end - BOTTOM - notice_y;
++        // Reserve space for the facts before wrapping the description.
++        let half = (INNER - FACT_GAP) / 2.0;
++        let short = facts.iter().all(|(label, value)| measure(label, BODY) + measure(value, FACT) + 12.0 <= half);
++        let fact_columns = if facts.len() > 2 && short { 2 } else { 1 };
++        let rows = facts.len().div_ceil(fact_columns).min(((available - FACT_MARGINS - NOTE_HEIGHT) / FACT_HEIGHT) as usize);
++        let fact_count = facts.len().min(rows * fact_columns);
++        let facts_height = if fact_count > 0 { FACT_MARGINS + rows as f32 * FACT_HEIGHT } else { 0.0 };
+         let lines = ((available - facts_height) / NOTE_HEIGHT) as usize;
+         let notice = wrap(notice.as_deref().unwrap_or_default(), BODY, INNER, lines);
+         let (about_y, about) = if notice.is_empty() {
+-            (notice_y, wrap(about, BODY, INNER, lines.min(8)))
++            (notice_y, wrap(about, BODY, INNER, lines.min(5)))
+         } else {
+             // The notice matters more. Keep the description only where all of it fits.
+             let end = notice_y + notice.len() as f32 * NOTE_HEIGHT;
+@@ -285,8 +289,7 @@ impl InfoCard {
+         };
+         let end = about_y + about.len() as f32 * NOTE_HEIGHT;
+         let facts_y = end + BEFORE_FACTS;
+-        let reset = reset.then(|| Rect::new(SIDE + INSET, end + facts_height, button_width(RESET), BUTTON_HEIGHT));
+-        let rect = Rect::new(SIDE, y, CARD_WIDTH, end + facts_height + reset_height + BOTTOM - y);
+-        Self { rect, title, notice, about, title_y, notice_y, about_y, facts_y, fact_count, reset }
++        let rect = Rect::new(EDGE, y, INNER, end + facts_height + BOTTOM - y);
++        Self { rect, title, notice, about, title_y, notice_y, about_y, facts_y, fact_count, fact_columns, reset }
+     }
+ }
+diff --git a/crates/larp-overlay/src/settings/tests.rs b/crates/larp-overlay/src/settings/tests.rs
+index 78384d6..3394e0b 100644
+--- a/crates/larp-overlay/src/settings/tests.rs
++++ b/crates/larp-overlay/src/settings/tests.rs
+@@ -29,6 +29,7 @@ fn page() -> SettingsView {
+         tab: 0,
+         limiter: None,
+         fps: None,
++        before: None,
+         vram: Some(Vram::default()),
+         rows,
+         selected: 1,
+@@ -56,18 +57,20 @@ fn control(view: &SettingsView, index: usize) -> Rect {
+ #[test]
+ fn pointer_hits_controls_before_their_rows() {
+     let view = page();
+-    let mut right = LOGO.right();
++    let mut right = SIGN.x;
+     for (i, rect) in tabs(&view) {
+-        assert!(rect.x >= right && rect.right() <= CLOSE.x);
+-        assert!(measure(&view.tabs[i], TAB) <= rect.inset(5.0).width);
++        assert!(rect.x >= right && rect.y >= LOGO.bottom() && rect.bottom() == SIGN.y);
++        assert!(measure(&view.tabs[i], TAB) <= rect.width);
+         assert_eq!(view.target(rect.center()), Some(Target::Tab(i)));
+         right = rect.right();
+     }
++    assert!(right <= SIGN.right());
++    assert_eq!(view.target(SIGN.center()), None);
+     let step = widgets::stepper_parts(control(&view, 1));
+     let card = InfoCard::new(&view);
+-    assert_eq!(card.about.len(), 8);
++    assert_eq!(card.about.len(), 5);
+     assert_eq!(card.fact_count, view.info.facts.len());
+-    assert!(card.rect.y > VRAM.bottom());
++    assert!(card.rect.y > LIST.bottom());
+     assert!(card.rect.bottom() < FOOT.y);
+     assert!(card.rect.contains(card.reset.unwrap().center()));
+     for (bounds, expected) in [
+@@ -103,7 +106,8 @@ fn long_values_leave_room_for_the_label_tag_and_dot() {
+     setting.label = setting.label.repeat(4);
+     let shortened = label(&setting, bounds);
+     assert!(shortened.text.ends_with('…'));
+-    assert!(shortened.tag.unwrap().right() < shortened.dot.unwrap().x);
++    // The tag has its own line, under the label.
++    assert!(shortened.tag.unwrap().y > shortened.y);
+     assert!(shortened.dot.unwrap().x + DOT_RADIUS < bounds.x);
+     let mut view = page();
+     let track = control(&view, 3);
+@@ -121,7 +125,7 @@ fn a_notice_stays_whole_and_never_pushes_the_facts_or_reset_out() {
+     view.info.title = "Frame generation type".into();
+     view.info.notice = Some(notice.into());
+     view.info.facts = ["Applies", "Generating now", "Ready now", "Default"].map(|f| (f.into(), "FSR".into())).into();
+-    for (about, shown) in [("Short.".to_owned(), true), ("A long description. ".repeat(12), false)] {
++    for (about, shown) in [("Short.".to_owned(), true), ("A long description. ".repeat(40), false)] {
+         view.info.about = about;
+         let card = InfoCard::new(&view);
+         assert_eq!(card.notice.join(" "), notice);
+@@ -154,9 +158,9 @@ fn partial_rows_only_receive_hits_inside_the_clip() {
+     view.scroll = switch.y - LIST.y;
+     assert_eq!(view.target(Point::new(switch.x, LIST.y - 1.0)), None);
+     assert_eq!(view.target(Point::new(switch.x, LIST.y + 1.0)), Some(Target::Switch(2)));
+-    let bottom = control(&view, 12).center();
++    let bottom = control(&view, 9).center();
+     view.scroll += bottom.y - LIST.bottom();
+-    assert_eq!(view.target(Point::new(bottom.x, LIST.bottom() - 1.0)), Some(Target::Switch(12)));
++    assert_eq!(view.target(Point::new(bottom.x, LIST.bottom() - 1.0)), Some(Target::Switch(9)));
+     assert_eq!(view.target(Point::new(bottom.x, LIST.bottom())), None);
+ }
+ 
+diff --git a/crates/larp-overlay/src/text.rs b/crates/larp-overlay/src/text.rs
+index 6a6bb74..ec3f1b5 100644
+--- a/crates/larp-overlay/src/text.rs
++++ b/crates/larp-overlay/src/text.rs
+@@ -1,9 +1,10 @@
+-//! Archivo, the launcher's typeface: measuring, wrapping and drawing.
++//! Measuring, wrapping and drawing. On Windows the panels are set in Bahnschrift, the typeface of road
++//! signs that Windows ships and Suat's window uses; elsewhere, or without it, in the built-in Archivo.
+ 
+ use crate::canvas::Canvas;
+ use crate::geometry::Point;
+ use crate::theme::Rgb;
+-use ab_glyph::{Font, FontRef, GlyphId, point};
++use ab_glyph::{Font, FontRef, GlyphId, VariableFont, point};
+ use std::cell::RefCell;
+ use std::collections::{HashMap, VecDeque};
+ use std::sync::LazyLock;
+@@ -38,30 +39,72 @@ impl TextStyle {
+     }
+ }
+ 
+-// Verified against every instance by make-fonts.py.
++// Archivo's, verified against every instance by make-fonts.py.
+ const EM: f32 = 1000.0;
+ const CAP_HEIGHT: f32 = 686.0;
+ 
++struct Loaded {
++    font: FontRef<'static>,
++    em: f32,
++    /// The height of capitals and digits, as a part of the em.
++    cap: f32,
++    /// The room every digit gets where the font's own differ, so a changing figure stands still.
++    figure: Option<f32>,
++}
++
++/// The six faces from Bahnschrift, whose weight is an axis. None if a character we show is missing.
++fn road_signs() -> Option<[Loaded; 6]> {
++    if cfg!(test) || !cfg!(windows) {
++        return None;
++    }
++    let windows = std::env::var_os("WINDIR")?;
++    let bytes = std::fs::read(std::path::Path::new(&windows).join("Fonts").join("bahnschrift.ttf")).ok()?;
++    let bytes: &'static [u8] = Box::leak(bytes.into_boxed_slice());
++    let load = |weight: f32| {
++        let mut font = FontRef::try_from_slice(bytes).ok()?;
++        if !font.set_variation(b"wght", weight) {
++            return None;
++        }
++        let em = font.units_per_em()?;
++        let figure = ('0'..='9').map(|c| font.h_advance_unscaled(font.glyph_id(c))).fold(0.0, f32::max);
++        let whole = "×…°%".chars().all(|c| font.glyph_id(c).0 != 0);
++        let bounds = font.outline(font.glyph_id('H'))?.bounds;
++        let cap = bounds.min.y.abs().max(bounds.max.y.abs()) / em;
++        (whole && (0.5..0.9).contains(&cap)).then_some(Loaded { font, em, cap, figure: Some(figure) })
++    };
++    Some([load(400.0)?, load(600.0)?, load(700.0)?, load(700.0)?, load(700.0)?, load(700.0)?])
++}
++
++fn built_in() -> [Loaded; 6] {
++    let files: [&[u8]; 6] = [
++        include_bytes!("../assets/Regular.ttf"),
++        include_bytes!("../assets/SemiBold.ttf"),
++        include_bytes!("../assets/Bold.ttf"),
++        include_bytes!("../assets/Heading.ttf"),
++        include_bytes!("../assets/ItalicBold.ttf"),
++        include_bytes!("../assets/ItalicBlack.ttf"),
++    ];
++    files.map(|bytes| Loaded {
++        font: FontRef::try_from_slice(bytes).expect("embedded overlay font"), em: EM, cap: CAP_HEIGHT / EM,
++        figure: None,
++    })
++}
++
+ impl Face {
+-    fn font(self) -> &'static FontRef<'static> {
+-        static FONTS: LazyLock<[FontRef<'static>; 6]> = LazyLock::new(|| {
+-            let files: [&[u8]; 6] = [
+-                include_bytes!("../assets/Regular.ttf"),
+-                include_bytes!("../assets/SemiBold.ttf"),
+-                include_bytes!("../assets/Bold.ttf"),
+-                include_bytes!("../assets/Heading.ttf"),
+-                include_bytes!("../assets/ItalicBold.ttf"),
+-                include_bytes!("../assets/ItalicBlack.ttf"),
+-            ];
+-            files.map(|bytes| FontRef::try_from_slice(bytes).expect("embedded overlay font"))
+-        });
++    fn loaded(self) -> &'static Loaded {
++        static FONTS: LazyLock<[Loaded; 6]> = LazyLock::new(|| road_signs().unwrap_or_else(built_in));
+         &FONTS[self as usize]
+     }
++
++    fn font(self) -> &'static FontRef<'static> {
++        &self.loaded().font
++    }
+ }
+ 
+ enum Mark {
+     Glyph(GlyphId),
+-    Arrow { left: bool },
++    /// Where it points.
++    Arrow(f32, f32),
+ }
+ 
+ // Accumulate advances in font units. Rounding to output pixels only happens
+@@ -70,6 +113,8 @@ enum Mark {
+ struct Pen {
+     font: &'static FontRef<'static>,
+     unit: f32,
++    em: f32,
++    figure: Option<f32>,
+     tracking: f32,
+     previous: Option<GlyphId>,
+     advance: f32,
+@@ -79,8 +124,10 @@ impl Pen {
+     fn new(style: TextStyle) -> Self {
+         Self {
+             font: style.face.font(),
+-            unit: style.size.max(0.0) / EM,
+-            tracking: if style.face == Face::ItalicBlack { -0.01 * EM } else { 0.0 },
++            unit: style.size.max(0.0) / style.face.loaded().em,
++            em: style.face.loaded().em,
++            figure: style.face.loaded().figure,
++            tracking: if style.face == Face::ItalicBlack { -0.01 * style.face.loaded().em } else { 0.0 },
+             previous: None,
+             advance: 0.0,
+         }
+@@ -91,21 +138,33 @@ impl Pen {
+     }
+ 
+     fn push(&mut self, c: char) -> (Mark, f32) {
+-        if matches!(c, '←' | '→') {
++        let mut id = self.font.glyph_id(c);
++        // Neither typeface has all four arrows.
++        let arrow = match c {
++            '←' => Some((-1.0, 0.0)),
++            '→' => Some((1.0, 0.0)),
++            '↑' if id.0 == 0 => Some((0.0, -1.0)),
++            '↓' if id.0 == 0 => Some((0.0, 1.0)),
++            _ => None,
++        };
++        if let Some((dx, dy)) = arrow {
+             let x = self.width();
+             self.previous = None;
+-            self.advance += EM;
+-            return (Mark::Arrow { left: c == '←' }, x);
++            self.advance += if dx == 0.0 { self.em * 0.6 } else { self.em };
++            return (Mark::Arrow(dx, dy), x);
+         }
+-        let mut id = self.font.glyph_id(c);
+         if id.0 == 0 {
+             id = self.font.glyph_id('?');
+         }
+-        if let Some(previous) = self.previous.replace(id) {
++        // Kerning would move digits too.
++        let steady = self.figure.is_some() && c.is_ascii_digit();
++        if let Some(previous) = self.previous.replace(id).filter(|_| !steady) {
+             self.advance += self.font.kern_unscaled(previous, id) + self.tracking;
+         }
+-        let x = self.width();
+-        self.advance += self.font.h_advance_unscaled(id);
++        let own = self.font.h_advance_unscaled(id);
++        let room = self.figure.filter(|_| c.is_ascii_digit()).unwrap_or(own);
++        let x = self.width() + (room - own) / 2.0 * self.unit;
++        self.advance += room;
+         (Mark::Glyph(id), x)
+     }
+ }
+@@ -181,7 +240,7 @@ pub fn fit(text: &str, style: TextStyle, width: f32) -> String {
+ 
+ /// The baseline that centres capitals and digits of `style` on `middle`.
+ pub fn baseline(middle: f32, style: TextStyle) -> f32 {
+-    middle + style.size * (CAP_HEIGHT / EM * 0.5)
++    middle + style.size * style.face.loaded().cap * 0.5
+ }
+ 
+ #[derive(Clone, Copy, PartialEq, Eq, Hash)]
+@@ -204,7 +263,7 @@ impl Mask {
+     fn rasterize(key: Key) -> Self {
+         let font = key.face.font();
+         // ab_glyph's scale is ascent minus descent, not the em size.
+-        let scale = f32::from_bits(key.size_bits) * font.height_unscaled() / EM;
++        let scale = f32::from_bits(key.size_bits) * font.height_unscaled() / key.face.loaded().em;
+         let glyph = key.glyph.with_scale_and_position(scale, point(f32::from(key.quarter) * 0.25, 0.0));
+         let Some(outline) = font.outline_glyph(glyph) else {
+             return Self::default(); // Spaces.
+@@ -275,12 +334,15 @@ thread_local! {
+ }
+ 
+ // Archivo Latin has ↑ and ↓ only. Match their shaft and flared tip.
+-fn arrow(canvas: &mut Canvas, at: Point, size: f32, left: bool, colour: Rgb) {
++fn arrow(canvas: &mut Canvas, at: Point, size: f32, cap: f32, (dx, dy): (f32, f32), colour: Rgb) {
+     let shape = [(0.04, -0.04), (0.77, -0.04), (0.71, -0.18), (0.76, -0.18),
+                  (0.96, 0.0), (0.76, 0.18), (0.71, 0.18), (0.77, 0.04), (0.04, 0.04)];
+     let points = shape.map(|(x, y)| {
+-        let x = if left { 1.0 - x } else { x };
+-        Point::new(at.x + x * size, at.y + (y - CAP_HEIGHT / EM * 0.5) * size)
++        // Around the middle of the arrow's own room.
++        let (along, across) = (x - 0.5, y);
++        let middle = if dx == 0.0 { 0.3 } else { 0.5 };
++        let (px, py) = (along * dx - across * dy, along * dy + across * dx);
++        Point::new(at.x + (middle + px) * size, at.y + (py - cap * 0.5) * size)
+     });
+     canvas.polygon(&points, colour);
+ }
+@@ -310,7 +372,7 @@ pub(crate) fn draw(canvas: &mut Canvas, at: Point, text: &str, style: TextStyle,
+                     };
+                     cache.paint(key, canvas, quarters.div_euclid(4), y, colour);
+                 }
+-                Mark::Arrow { left } => arrow(canvas, Point::new(x, at.y), style.size, left, colour),
++                Mark::Arrow(dx, dy) => arrow(canvas, Point::new(x, at.y), style.size, style.face.loaded().cap, (dx, dy), colour),
+             }
+         }
+     });
+diff --git a/crates/larp-overlay/src/theme.rs b/crates/larp-overlay/src/theme.rs
+index 74bf5d5..820eb38 100644
+--- a/crates/larp-overlay/src/theme.rs
++++ b/crates/larp-overlay/src/theme.rs
+@@ -70,6 +70,7 @@ pub struct Theme {
+     pub accent: Rgb,
+     /// Text on the accent.
+     pub on_accent: Rgb,
++    /// The green of a guide sign: the menu's head, and a switch that is on.
+     pub ok: Rgb,
+     pub warn: Rgb,
+     /// Text on the warning colour.
+@@ -89,6 +90,25 @@ impl Theme {
+         }
+     }
+ 
++    /// Suat's own colours: night teal, warm white and one sun-yellow accent.
++    pub const SUAT: Self = Self {
++        bg: Rgb::hex(0x131617),
++        panel: Rgb::hex(0x1f2324),
++        surface: Rgb::hex(0x272d2e),
++        hover: Rgb::hex(0x333b3d),
++        line: Rgb::hex(0x363d3e),
++        line_strong: Rgb::hex(0x59666a),
++        fg: Rgb::hex(0xf4f6f1),
++        muted: Rgb::hex(0xb4bdba),
++        subtle: Rgb::hex(0x8f9a97),
++        accent: Rgb::hex(0xffc72c),
++        on_accent: Rgb::hex(0x17191a),
++        ok: Rgb::hex(0x006a4a),
++        warn: Rgb::hex(0xffb71b),
++        on_warn: Rgb::hex(0x17191a),
++        danger: Rgb::hex(0xff6a5c),
++    };
++
+     pub const EMBER: Self = Self {
+         bg: Rgb::hex(0x0c0b0a),
+         panel: Rgb::hex(0x141210),
+@@ -254,13 +274,14 @@ impl Theme {
+     /// The launcher sends `ember;accent=#f97316;...`. A named preset resets
+     /// the palette. Apply overrides before choosing text for the coloured fills.
+     pub fn parse(spec: &str) -> Self {
+-        let mut theme = Self::EMBER;
++        let mut theme = Self::SUAT;
+         for part in spec.split(';') {
+             let (key, value) = part.split_once('=').unwrap_or(("preset", part));
+             let value = value.trim();
+             let key = key.trim().to_ascii_lowercase();
+             if key == "preset" {
+                 theme = match value.to_ascii_lowercase().as_str() {
++                    "suat" => Self::SUAT,
+                     "ember" => Self::EMBER,
+                     "obsidian" => Self::OBSIDIAN,
+                     "paper" => Self::PAPER,
+@@ -402,14 +423,15 @@ mod tests {
+ 
+     #[test]
+     fn ignores_unknown_and_malformed_values() {
+-        assert_eq!(Theme::parse("unknown"), Theme::EMBER);
++        assert_eq!(Theme::parse("unknown"), Theme::SUAT);
++        assert_eq!(Theme::parse(""), Theme::SUAT);
+         let spec = "ink;;junk;fg=#abc;bg=1€23;warn=+00123;foo=#123456;preset=missing;ok=#000000ff";
+         assert_eq!(Theme::parse(spec), Theme::INK);
+     }
+ 
+     #[test]
+     fn preset_text_has_contrast_on_its_surfaces() {
+-        for name in PRESETS {
++        for name in PRESETS.into_iter().chain(["suat"]) {
+             let theme = Theme::parse(name);
+             assert!(theme.on_accent.contrast(theme.accent) >= 4.5, "{name}");
+             assert!(theme.on_warn.contrast(theme.warn) >= 4.5, "{name}");
+diff --git a/crates/larp-overlay/src/widgets.rs b/crates/larp-overlay/src/widgets.rs
+index f7cfaba..81a0f6b 100644
+--- a/crates/larp-overlay/src/widgets.rs
++++ b/crates/larp-overlay/src/widgets.rs
+@@ -6,9 +6,8 @@ use crate::text::{self, Face, TextStyle};
+ use crate::theme::{Rgb, Theme};
+ use crate::{KeyHint, Vram};
+ 
+-const CONTROL_RADIUS: f32 = 7.0;
++const CONTROL_RADIUS: f32 = 8.0;
+ const BORDER: f32 = 1.0;
+-const WHITE: Rgb = Rgb::hex(0xffffff);
+ 
+ fn centered(canvas: &mut Canvas, rect: Rect, label: &str, style: TextStyle, colour: Rgb) {
+     // Allow for rounding when the view adds padding and we subtract it.
+@@ -18,70 +17,47 @@ fn centered(canvas: &mut Canvas, rect: Rect, label: &str, style: TextStyle, colo
+     canvas.text(Point::new(x, y), &label, style, colour);
+ }
+ 
+-/// The VODKA mark, a rounded square `size` wide.
++/// The Suat mark: a winding road sign, its curve an S, `size` wide.
+ pub fn logo(canvas: &mut Canvas, theme: &Theme, at: Point, size: f32) {
+-    // Keep the two closed paths in the original SVG's coordinates.
+-    enum Edge {
+-        Line(i16, i16),
+-        Quad(i16, i16, i16, i16),
+-    }
+-    use Edge::{Line, Quad};
+-    const SQUARE: &[Edge] = &[
+-        Line(588, 630), Quad(588, 545, 673, 545), Line(863, 545), Quad(948, 545, 948, 630),
+-        Line(948, 823), Quad(948, 908, 863, 908), Line(673, 908), Quad(588, 908, 588, 823),
+-    ];
+-    const GLYPH: &[Edge] = &[
+-        Line(622, 644), Quad(615, 621, 636, 621), Line(690, 621), Quad(708, 621, 715, 640),
+-        Line(766, 780), Line(825, 655), Quad(852, 585, 916, 612), Quad(929, 619, 922, 632),
+-        Quad(858, 618, 835, 671), Quad(882, 637, 907, 666), Quad(868, 655, 814, 716),
+-        Quad(865, 681, 893, 696), Quad(853, 696, 798, 766), Quad(830, 734, 875, 732),
+-        Line(818, 841), Quad(807, 861, 790, 861), Line(749, 861), Quad(721, 861, 708, 831),
+-    ];
+-    const STEPS: usize = 8;
+     if !size.is_finite() || size <= 0.0 {
+         return;
+     }
+-    // viewBox="588 545 360 363", centred in a square viewport.
+-    let scale = size / 363.0;
+-    let point = |x, y| Point::new(at.x + (f32::from(x) - 586.5) * scale, at.y + (f32::from(y) - 545.0) * scale);
+-    let mut points = Vec::with_capacity(GLYPH.len() * STEPS);
+-    for (path, colour) in [(SQUARE, theme.accent), (GLYPH, theme.on_accent)] {
+-        points.clear();
+-        let mut start = at;
+-        for edge in path {
+-            match *edge {
+-                Line(x, y) => {
+-                    start = point(x, y);
+-                    points.push(start);
+-                }
+-                Quad(cx, cy, x, y) => {
+-                    let control = point(cx, cy);
+-                    let end = point(x, y);
+-                    for i in 1..=STEPS {
+-                        let t = i as f32 / STEPS as f32;
+-                        let u = 1.0 - t;
+-                        let quad = |a, b, c| u * u * a + 2.0 * u * t * b + t * t * c;
+-                        points.push(Point::new(quad(start.x, control.x, end.x), quad(start.y, control.y, end.y)));
+-                    }
+-                    start = end;
+-                }
+-            }
+-        }
+-        canvas.polygon(&points, colour);
+-    }
++    let p = |x: f32, y: f32| Point::new(at.x + size * x, at.y + size * y);
++    let diamond = |r: f32| [p(0.5, 0.5 - r), p(0.5 + r, 0.5), p(0.5, 0.5 + r), p(0.5 - r, 0.5)];
++    canvas.polygon(&diamond(0.56), theme.accent);
++    let [a, b, c, d] = diamond(0.47);
++    canvas.line(&[a, b, c, d, a], size * 0.035, theme.on_accent);
++    let curve = [
++        (0.635, 0.375), (0.575, 0.325), (0.49, 0.318), (0.415, 0.35), (0.39, 0.41), (0.42, 0.46), (0.50, 0.495),
++        (0.58, 0.53), (0.61, 0.585), (0.585, 0.645), (0.51, 0.682), (0.425, 0.675), (0.365, 0.625),
++    ].map(|(x, y)| p(x, y));
++    canvas.line(&curve, size * 0.095, theme.on_accent);
+ }
+ 
+-const CAP_STYLE: TextStyle = TextStyle::new(Face::SemiBold, 12.0);
++/// A sign: a filled panel with a painted line inside its edge.
++pub fn sign(canvas: &mut Canvas, rect: Rect, radius: f32, fill: Rgb, paint: Rgb) {
++    canvas.surface(rect, radius, fill);
++    canvas.outline(rect.inset(4.5), (radius - 4.0).max(2.0), 1.8, paint);
++}
++
++/// The mark and the name, their left and middle at `at`; the width.
++pub fn brand(canvas: &mut Canvas, theme: &Theme, at: Point, size: f32) -> f32 {
++    let style = TextStyle::new(Face::Heading, size * 0.82);
++    logo(canvas, theme, Point::new(at.x, at.y - size / 2.0), size);
++    let x = size * 1.32;
++    x + canvas.text(Point::new(at.x + x, text::baseline(at.y, style)), "Suat", style, theme.fg)
++}
++
++const CAP_STYLE: TextStyle = TextStyle::new(Face::Bold, 13.0);
+ const CAP_HEIGHT: f32 = 20.0;
+-const CAP_MIN: f32 = 22.0;
+-const CAP_PADDING: f32 = 6.0;
+-const CAP_RADIUS: f32 = 4.0;
++const CAP_MIN: f32 = 12.0;
++const CAP_PADDING: f32 = 1.0;
+ const ARROW_LENGTH: f32 = 10.0;
+ const ARROW_HEAD: f32 = 2.2;
+ const ARROW_STROKE: f32 = 1.1;
+ const CAP_LABEL_MAX: f32 = 120.0;
+ const HINT_STYLE: TextStyle = TextStyle::new(Face::Regular, 14.0);
+-const HINT_GAP: f32 = 3.0;
++const HINT_GAP: f32 = 6.0;
+ const ACTION_MAX: f32 = 240.0;
+ 
+ fn arrow(key: &str) -> Option<Point> {
+@@ -102,10 +78,9 @@ fn cap_width(key: &str) -> f32 {
+     }
+ }
+ 
+-/// A key cap, its left and middle at `at`; its width.
++/// A key's name, its left and middle at `at`; its width.
+ pub fn key_cap(canvas: &mut Canvas, theme: &Theme, at: Point, key: &str) -> f32 {
+     let rect = Rect::new(at.x, at.y - CAP_HEIGHT / 2.0, cap_width(key), CAP_HEIGHT);
+-    canvas.outline(rect, CAP_RADIUS, BORDER, theme.line_strong);
+     if let Some(d) = arrow(key) {
+         let c = rect.center();
+         let p = |along: f32, across: f32| {
+@@ -139,19 +114,11 @@ pub fn key_hint_width(hint: &KeyHint) -> f32 {
+     caps + text::measure(&text::fit(&hint.action, HINT_STYLE, ACTION_MAX), HINT_STYLE)
+ }
+ 
+-const SLAB_RADIUS: f32 = 5.0;
+-const SLAB_HIGHLIGHT: f32 = 0.24;
+-
+-/// A leaning accent slab, the mark of what is chosen.
+-pub fn accent_slab(canvas: &mut Canvas, theme: &Theme, rect: Rect) {
+-    canvas.slab(rect, SLAB_RADIUS, theme.accent.mix(WHITE, SLAB_HIGHLIGHT), theme.accent);
+-}
+-
+-const STEP_ARROW: f32 = 34.0;
++const STEP_ARROW: f32 = 28.0;
+ const STEP_STYLE: TextStyle = TextStyle::new(Face::SemiBold, 15.0);
+ const CHEVRON_SCALE: f32 = 14.0 / 16.0;
+-const PIP_WIDTH: f32 = 12.0;
+-const PIP_HEIGHT: f32 = 3.0;
++const PIP_WIDTH: f32 = 10.0;
++const PIP_HEIGHT: f32 = 2.0;
+ const PIP_GAP: f32 = 3.0;
+ const PIP_BOTTOM: f32 = 5.0;
+ const PIP_LIMIT: usize = 7;
+@@ -191,14 +158,17 @@ pub struct Stepper<'a> {
+ 
+ pub fn stepper(canvas: &mut Canvas, theme: &Theme, rect: Rect, stepper: &Stepper) {
+     let parts = stepper_parts(rect);
+-    let bg = if stepper.selected { theme.bg } else { theme.surface };
+-    canvas.rounded(rect, CONTROL_RADIUS, bg);
++    // Quiet until its row is chosen: only then do the arrows light up and the marks appear.
++    let active = stepper.selected || stepper.hover != 0;
++    let bg = if stepper.selected { theme.surface } else { theme.bg };
+     for (part, enabled, direction) in [(parts.previous, stepper.previous, -1), (parts.next, stepper.next, 1)] {
+         let colour = if !enabled {
+             bg.mix(theme.muted, 0.28)
+         } else if stepper.hover == direction {
+             canvas.rounded(part, CONTROL_RADIUS, theme.hover);
+             theme.fg
++        } else if active {
++            theme.accent
+         } else {
+             theme.muted
+         };
+@@ -210,11 +180,11 @@ pub fn stepper(canvas: &mut Canvas, theme: &Theme, rect: Rect, stepper: &Stepper
+             Point::new(c.x + 3.0 * dx, c.y),
+             Point::new(c.x - 2.0 * dx, c.y + dy),
+         ];
+-        canvas.clipped(part, |canvas| canvas.line(&points, 2.2 * CHEVRON_SCALE, colour));
++        canvas.clipped(part, |canvas| canvas.line(&points, 1.8 * CHEVRON_SCALE, colour));
+     }
+ 
+     let (index, count) = stepper.pips;
+-    let pips = (1..=PIP_LIMIT).contains(&count);
++    let pips = stepper.selected && (2..=PIP_LIMIT).contains(&count);
+     let mut label = parts.value;
+     // The two line boxes are 27 and 33 units high in the 34-unit control.
+     label.height = (label.height - if pips { 7.0 } else { 1.0 }).max(0.0);
+@@ -234,17 +204,21 @@ pub fn stepper(canvas: &mut Canvas, theme: &Theme, rect: Rect, stepper: &Stepper
+ }
+ 
+ const SWITCH_INSET: f32 = 3.0;
++const SWITCH_SIZE: (f32, f32) = (34.0, 18.0);
+ 
+ pub fn switch(canvas: &mut Canvas, theme: &Theme, rect: Rect, on: bool) {
++    // Smaller than the area that takes the click.
++    let (width, height) = (SWITCH_SIZE.0.min(rect.width), SWITCH_SIZE.1.min(rect.height));
++    let rect = Rect::new(rect.right() - width, rect.center().y - height / 2.0, width, height);
+     let end = rect.height.min(rect.width).max(0.0) / 2.0;
+     let x = if on { rect.right() - end } else { rect.x + end };
+-    canvas.rounded(rect, end, if on { theme.accent } else { theme.line_strong });
++    canvas.rounded(rect, end, if on { theme.ok.mix(Rgb::hex(0x1fd38a), 0.45) } else { theme.line_strong });
+     let knob = Point::new(x, rect.center().y);
+-    canvas.circle(knob, (end - SWITCH_INSET).max(0.0), if on { theme.on_accent } else { WHITE });
++    canvas.circle(knob, (end - SWITCH_INSET).max(0.0), theme.fg);
+ }
+ 
+-const THUMB_RADIUS: f32 = 9.0;
+-const TRACK_HEIGHT: f32 = 5.0;
++const THUMB_RADIUS: f32 = 6.0;
++const TRACK_HEIGHT: f32 = 2.0;
+ 
+ fn unit(fraction: f32) -> f32 {
+     fraction.max(0.0).min(1.0)
+@@ -288,20 +262,8 @@ pub enum ButtonLook {
+ const BUTTON_STYLE: TextStyle = TextStyle::new(Face::SemiBold, 15.5);
+ const BUTTON_PADDING: f32 = 14.0;
+ const KEY_PADDING: f32 = 12.0;
+-const SLAB_STOP: f32 = 0.6;
+-
+ fn listening(canvas: &mut Canvas, theme: &Theme, rect: Rect) {
+-    // The listening key has the same highlight as a tab, without the lean.
+-    let scale = canvas.scale();
+-    let top = theme.accent.mix(WHITE, SLAB_HIGHLIGHT);
+-    let first = (rect.y * scale).floor() as i32;
+-    let last = (rect.bottom() * scale).ceil() as i32;
+-    for row in first..last {
+-        let y = row as f32 / scale;
+-        let t = (y + 0.5 / scale - rect.y) / (rect.height * SLAB_STOP);
+-        let strip = Rect::new(rect.x, y, rect.width, 1.0 / scale);
+-        canvas.clipped(strip, |canvas| canvas.rounded(rect, CONTROL_RADIUS, top.mix(theme.accent, unit(t))));
+-    }
++    canvas.rounded(rect, CONTROL_RADIUS, theme.accent);
+ }
+ 
+ pub fn button(
+@@ -311,11 +273,10 @@ pub fn button(
+         listening(canvas, theme, rect);
+         theme.on_accent
+     } else {
+-        let bg = if hover { theme.hover } else if selected { theme.bg } else { theme.surface };
+-        canvas.rounded(rect, CONTROL_RADIUS, bg);
+-        if look == ButtonLook::Key {
+-            canvas.outline(rect, CONTROL_RADIUS, BORDER, theme.line_strong);
++        if hover {
++            canvas.rounded(rect, CONTROL_RADIUS, theme.hover);
+         }
++        canvas.outline(rect, CONTROL_RADIUS, BORDER, if hover || selected { theme.accent } else { theme.line_strong });
+         theme.fg
+     };
+     let padding = if look == ButtonLook::Plain { BUTTON_PADDING } else { KEY_PADDING };
+@@ -323,7 +284,7 @@ pub fn button(
+     centered(canvas, inner, label, BUTTON_STYLE, colour);
+ }
+ 
+-const METER_RADIUS: f32 = 2.5;
++const METER_RADIUS: f32 = 1.5;
+ 
+ /// A thin bar filled to `fraction`.
+ pub fn meter(canvas: &mut Canvas, theme: &Theme, rect: Rect, fraction: f32, accent: bool) {
+diff --git a/crates/larp-ultrawide/src/options.rs b/crates/larp-ultrawide/src/options.rs
+index 66ed1ad..ec98a8c 100644
+--- a/crates/larp-ultrawide/src/options.rs
++++ b/crates/larp-ultrawide/src/options.rs
+@@ -2,7 +2,7 @@
+ use crate::sys::dll_dir;
+ 
+ const INI_NAME: &str = "uw-options.ini";
+-const HEADER: &str = "// Ultrawide options for VODKA. Edit, save, then start the game again.
++const HEADER: &str = "// Ultrawide options for Suat. Edit, save, then start the game again.
+ // Anything left empty (or missing) is ignored: its effect is simply not applied.
+ // This file is created once; updates only add options that are missing, they never change your values.
+ ";

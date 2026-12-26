@@ -1,0 +1,14 @@
+Suat is free software under the GNU General Public License v3 or later (GPL-3.0.txt).
+
+The engine in engine\ (vodka.exe) is a modified version of VODKA 0.9.1 by skuza and contributors, a fork of larp by
+eryk and contributors, GPL-3.0-or-later. Changed for Suat on 2026-12-26: the F9 counter, the F10 menu, the notices,
+the names shown and the icon. The file keeps its name because mods look for it.
+Its complete source is commit b97d1a94dc5a3dd8f063efb51b03c734fbf9af59 (tag v0.9.1) of
+https://git.gtahub.st/ClemEsBot1/vodka-continued with engine-changes.patch, beside this file, applied.
+The other files in engine\ come from the VODKA 0.9.1 release.
+Suat's option names, descriptions and engine start-up follow the VODKA launcher from the same project and from
+Vodka Continued: https://git.gtahub.st/ClemEsBot1/vodka-continued
+The save editor is based on gta6-save-editor by Ethan Aldrich, MIT (SAVE-EDITOR-LICENSE.txt).
+Microsoft WebView2 SDK: WEBVIEW2-LICENSE.txt. The engine's other parts: engine\licenses and the text files beside them.
+
+Suat contains no game files and is not made or approved by the game's developer or publisher.

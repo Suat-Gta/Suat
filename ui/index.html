@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><title>Suat</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="nav">
+  <div class="mark"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="8.5" y="8.5" width="31" height="31" rx="5" transform="rotate(45 24 24)" fill="#ffc72c"/><rect x="11.3" y="11.3" width="25.4" height="25.4" rx="3" transform="rotate(45 24 24)" fill="none" stroke="#17191a" stroke-width="1.6"/><path d="M29.5 16.5c-3-3-10.500-2.600-10.500 2 0 5.600 11 4.400 11 10.300 0 5-8 5.600-11.500 2" fill="none" stroke="#17191a" stroke-width="4.400" stroke-linecap="round"/></svg><b>Suat</b></div>
+  <nav aria-label="Pages">
+    <button data-page="home"><i>1</i>Play</button>
+    <button data-page="settings"><i>2</i>Settings</button>
+    <button data-page="keys"><i>3</i>Controls</button>
+    <button data-page="saves"><i>4</i>Story and saves</button>
+    <button data-page="mods"><i>5</i>Mods</button>
+    <button data-page="system"><i>6</i>System</button>
+  </nav>
+  <div id="navstate" role="status"></div>
+</header>
+<main id="main" tabindex="-1"></main>
+<iframe id="editor" title="Save editor" hidden></iframe>
+<div id="toast" role="status" aria-live="polite"></div>
+<dialog id="dialog"></dialog>
+<script src="settings-data.js"></script>
+<script src="story.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

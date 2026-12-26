@@ -1,0 +1,18 @@
+# Built or downloaded; never commit game files, saves or NVIDIA, AMD and Intel libraries.
+/dist/
+/dist-dev/
+/obj/
+/lib/
+/engine-src/
+/engine-base/
+/engine-build/
+/ui/editor/index.html
+*.exe
+*.dll
+/engine-build-*/
+/profile/
+/ui/story.js
+/preview/*
+!/preview/new-launcher.jpg
+!/preview/new-story.jpg
+!/preview/new-ingame.png
