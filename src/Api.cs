@@ -20,6 +20,7 @@ namespace Suat
         public Action<string, object> Event = (n, d) => { };
         public Form Window;
         readonly Engine engine;
+        readonly Parts parts;
         readonly object gate = new object();
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
         Map state;
@@ -28,6 +29,7 @@ namespace Suat
         {
             Root = root;
             engine = new Engine(root) { Event = (n, d) => { if (n == "stopped") Window?.BeginInvoke((Action)Back); Event(n, d); }, Played = s => { lock (gate) { state["playSeconds"] = Convert.ToDouble(state["playSeconds"]) + s; state["lastPlayed"] = DateTime.Now.ToString("s"); SaveState(); } } };
+            parts = new Parts(engine.Dir);
             state = File.Exists(StateFile) ? json.Deserialize<Map>(File.ReadAllText(StateFile)) : new Map();
             foreach (var kv in new Map { ["game"] = "", ["cache"] = "", ["launch"] = new Map(), ["profiles"] = new Map(), ["playSeconds"] = 0.0, ["lastPlayed"] = "", ["welcomed"] = false })
                 if (!state.ContainsKey(kv.Key) || state[kv.Key] == null) state[kv.Key] = kv.Value;
@@ -54,7 +56,7 @@ namespace Suat
         void SaveState() { lock (gate) Files.Write(StateFile, json.Serialize(state)); }
         void Back() { if (Window.WindowState == FormWindowState.Minimized) Window.WindowState = FormWindowState.Normal; }
 
-        public static bool NeedsWindow(string method) => method == "pickGame" || method == "pickCache" || method == "play" || method == "open";
+        public static bool NeedsWindow(string method) => method == "pickGame" || method == "pickCache" || method == "pickParts" || method == "play" || method == "open";
 
         public object Call(string method, Map a)
         {
@@ -76,6 +78,8 @@ namespace Suat
                 case "welcomed": lock (gate) { state["welcomed"] = true; SaveState(); } return null;
                 case "pickGame": return PickGame();
                 case "pickCache": return PickCache();
+                case "pickParts": return PickParts();
+                case "addParts": Closed(); parts.Add(S("from"), t => Event("progress", t)); return null;
                 case "open": return Open(S("what"));
                 case "play": return Start("play");
                 case "prepare": return Start("prepare");
@@ -109,7 +113,7 @@ namespace Suat
             return new Map
             {
                 ["root"] = Root, ["game"] = state["game"], ["gameOk"] = GameOk, ["cache"] = Cache, ["launch"] = Launch, ["settings"] = Ini.Read(SettingsIni), ["bindings"] = Ini.Read(Bindings), ["profiles"] = ((Map)state["profiles"]).Keys.ToArray(),
-                ["playSeconds"] = state["playSeconds"], ["lastPlayed"] = state["lastPlayed"], ["welcomed"] = state["welcomed"], ["setup"] = Current, ["running"] = engine.Running ? engine.Kind ?? "play" : null, ["engine"] = engine.Present, ["gpu"] = Engine.Gpu(), ["screen"] = Screens.Primary(),
+                ["playSeconds"] = state["playSeconds"], ["lastPlayed"] = state["lastPlayed"], ["welcomed"] = state["welcomed"], ["setup"] = Current, ["running"] = engine.Running ? engine.Kind ?? "play" : null, ["engine"] = engine.Present, ["parts"] = parts.Complete, ["editor"] = File.Exists(Path.Combine(Root, "ui", "editor", "index.html")), ["gpu"] = Engine.Gpu(), ["screen"] = Screens.Primary(),
             };
         }
         bool GameOk => (string)state["game"] != "" && File.Exists(Path.Combine((string)state["game"], Engine.GameExe));
@@ -209,6 +213,12 @@ namespace Suat
                 if (d.ShowDialog(Window) == DialogResult.OK) lock (gate) { state["cache"] = Path.Combine(d.SelectedPath, "SuatCache"); SaveState(); }
             return Cache;
         }
+        object PickParts()
+        {
+            string found = null; try { found = FindVodka()?["exe"] as string; } catch (Exception) { } // only a suggestion
+            using (var d = new FolderBrowserDialog { Description = "Choose the folder of your VODKA 0.9.1 (with vodka.exe in it).", ShowNewFolderButton = false, SelectedPath = string.IsNullOrEmpty(found) ? "" : Path.GetDirectoryName(found) })
+                return d.ShowDialog(Window) == DialogResult.OK ? d.SelectedPath : null;
+        }
         object Open(string what)
         {
             var dirs = new Dictionary<string, string> { ["game"] = (string)state["game"], ["saves"] = Saves, ["backups"] = Backups, ["mods"] = Path.Combine(engine.Dir, "mods"), ["plugins"] = Path.Combine(engine.Dir, "plugins"), ["scripts"] = Path.Combine(engine.Dir, "scripts"), ["logs"] = Path.Combine(Root, "logs"), ["root"] = Root, ["licenses"] = Path.Combine(Root, "licenses") };
@@ -222,7 +232,7 @@ namespace Suat
         {
             var list = new List<Map>();
             void Add(string level, string title, string text) => list.Add(new Map { ["level"] = level, ["title"] = title, ["text"] = text });
-            if (engine.Present) Add("ok", "Engine", "Installed in " + engine.Dir); else Add("bad", "Engine", "Missing. Run the Suat setup again.");
+            if (engine.Present && !parts.Complete) Add("bad", "Engine", "Some files are still missing. Add them from your VODKA 0.9.1 on the Play page."); else if (engine.Present) Add("ok", "Engine", "Installed in " + engine.Dir); else Add("bad", "Engine", "Missing. Run the Suat setup again.");
             if (GameOk) Add("ok", "Game files", (string)state["game"]); else Add("bad", "Game files", "Choose the folder that contains " + Engine.GameExe + ".");
             var gpu = Engine.Gpu(); Add(gpu.Contains("RTX") || Regex.IsMatch(gpu, "RX [6-9]") ? "ok" : "warn", "Graphics card", gpu == "" ? "Not recognised" : gpu);
             foreach (var g in new[] { ("Shader cache drive", Cache, 16L, "Below 16 GB the engine stops saving its streaming cache, which can cause stutter."), ("Windows drive", Environment.GetFolderPath(Environment.SpecialFolder.Windows), 15L, "Windows and the graphics driver need room here for their own caches.") })

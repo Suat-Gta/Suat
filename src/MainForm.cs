@@ -91,7 +91,7 @@ namespace Suat
             var script = File.ReadAllText(TestScript); TestScript = null;
             await view.CoreWebView2.ExecuteScriptAsync("window.__t=null;(async()=>{try{window.__t={ok:await(async()=>{" + script + "})()}}catch(e){window.__t={fail:String(e&&e.stack||e)}}})()");
             string r = "null";
-            for (int i = 0; i < 600 && r == "null"; i++) { await Task.Delay(100); r = await view.CoreWebView2.ExecuteScriptAsync("window.__t"); }
+            for (int i = 0; i < 2400 && r == "null"; i++) { await Task.Delay(100); r = await view.CoreWebView2.ExecuteScriptAsync("window.__t"); }
             File.WriteAllText(TestOut + ".json", r);
             using (var f = File.Create(TestOut + ".png")) await view.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, f);
             Close();

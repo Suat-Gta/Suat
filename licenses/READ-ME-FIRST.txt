@@ -1,0 +1,16 @@
+Suat 2.0.0, public version
+
+You need Windows 11, a graphics card with hardware ray tracing, your own Xbox Series copy of the game and an
+installed VODKA 0.9.1. This download has no game files.
+
+1. Unpack this folder to a drive with at least 20 GB free. Don't put it in Program Files.
+2. Open Suat.exe. Windows may warn you, because Suat is not signed.
+3. On the Play page, press "Choose VODKA folder". Suat checks those files and copies about 1 GB. VODKA is not changed.
+4. Press "Choose game folder", then Play. The first start takes longer, because the shaders are prepared.
+
+In the game, F9 shows the FPS and F10 opens the settings.
+
+The save editor and the chapter jumps are not in this version, because they carry data taken from the game.
+
+Suat is free software (GPL-3.0-or-later), based on VODKA by skuza. Source: https://github.com/Suat-Gta/Suat
+See the licenses folder. Suat is not made or approved by the game's developer or publisher.

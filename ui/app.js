@@ -104,20 +104,20 @@ const CITY = (() => { let s = '', x = 0, n = 7; const r = () => (n = (n * 73 + 4
 
 const pages = {
   async home() {
-    const run = S.running, ready = S.engine && S.gameOk, save = (await call('saves'))[0], at = save && place(save), g = S.settings, hours = S.playSeconds / 3600;
+    const run = S.running, ready = S.engine && S.parts && S.gameOk, save = (await call('saves'))[0], at = save && place(save), g = S.settings, hours = S.playSeconds / 3600;
     const night = h('div', { className: 'night' }); night.innerHTML = CITY + '<div class="ground"><div class="road"></div></div>';
     const road = night.querySelector('.road'); road.dataset.pace = S.setup;
     const lane = (tag, k, ...kids) => { const b = h('button', { type: 'button', className: tag, disabled: !!run, onclick: act(() => setup(k)) }, kids); b.setAttribute('aria-pressed', S.setup === k); return b; };
     SETUPS.forEach(([k]) => { const b = lane('lane', k); b.tabIndex = -1; b.setAttribute('aria-hidden', 'true'); road.append(b); });
     const gantry = h('div', { className: 'gantry', role: 'group', 'aria-label': 'Choose how the game runs', title: run ? 'Close the game to change lanes' : '' }, h('div', { className: 'truss' }), SETUPS.map(([k, l, d]) => { const b = lane('', k, h('b', {}, l), h('span', {}, d)); b.insertAdjacentHTML('beforeend', ARROW); return b; }));
     const light = h('button', { type: 'button', className: 'signal ' + (run === 'play' ? 'run' : run ? 'wait' : ready ? 'go' : ''), disabled: !run && !ready, onclick: act(async () => { if (!run) return void await call('play'); if (await ask(run === 'play' ? 'Close the game?' : 'Stop preparing shaders?', run === 'play' ? 'Progress since the last save is lost.' : 'You can carry on later.', 'Stop')) await call('stop'); }) }, h('span', { className: 'lamps' }, h('i'), h('i'), h('i')), h('b', {}, run ? 'Stop' : 'Play'));
-    const title = run === 'play' ? 'The game is running' : run ? 'Preparing shaders' : !S.gameOk ? 'Where is your game?' : save ? at.name : 'A new story';
-    const text = run ? S.gpu : !S.gameOk ? 'Choose the folder with your copy of the game, then you can start.' : save ? `${at.chapter ? 'Chapter ' + at.chapter + ', ' + at.title + '. ' : ''}Saved ${when(save.time)}.` : 'No saves yet. The game starts from the beginning.';
-    night.append(gantry, h('div', { className: 'trip' }, h('div', { className: 'where' }, h('b', {}, title), h('span', { id: 'live' }, text)), !S.gameOk && !run ? btn('Choose game folder', pick, 'main') : null, light));
+    const title = run === 'play' ? 'The game is running' : run ? 'Preparing shaders' : !S.parts ? 'Add the engine files' : !S.gameOk ? 'Where is your game?' : save ? at.name : 'A new story';
+    const text = run ? S.gpu : !S.parts ? 'Suat takes some files from your own VODKA 0.9.1. Choose its folder; nothing there is changed.' : !S.gameOk ? 'Choose the folder with your copy of the game, then you can start.' : save ? `${at.chapter ? 'Chapter ' + at.chapter + ', ' + at.title + '. ' : ''}Saved ${when(save.time)}.` : 'No saves yet. The game starts from the beginning.';
+    night.append(gantry, h('div', { className: 'trip' }, h('div', { className: 'where' }, h('b', {}, title), h('span', { id: 'live' }, text)), run ? null : !S.parts ? btn('Choose VODKA folder', addParts, 'main') : !S.gameOk ? btn('Choose game folder', pick, 'main') : null, light));
     const fact = (k, v) => h('div', {}, k, h('b', {}, v));
     const prepare = btn('Prepare shaders', async () => { await call('prepare'); }, 'small'); prepare.disabled = !!run || !ready; prepare.title = 'Builds them all now, so the game stutters less later';
     main.append(night, h('div', { className: 'facts' },
-      fact('Resolution', S.launch.resolution === 'default' ? S.screen.replace('x', ' × ') : S.launch.resolution.replace('x', ' × ')), fact('Upscaling', g.upscaler === 'off' ? 'the game’s own' : g.upscaler ? g.upscaler.toUpperCase() + (g.upscaler_mode ? ', ' + g.upscaler_mode : '') : 'automatic'), fact('Frame generation', g.frame_generation && g.frame_generation !== 'off' ? g.frame_generation : 'off'), fact('Played', hours < 1 ? Math.round(hours * 60) + ' min' : hours.toFixed(1) + ' hours'),
+      fact('Resolution', S.launch.resolution === 'default' ? S.screen.replace('x', ' × ') : S.launch.resolution.replace('x', ' × ')), fact('Upscaling', g.upscaler === 'off' ? 'the game’s own' : g.upscaler && g.upscaler !== 'default' ? g.upscaler.toUpperCase() + (g.upscaler_mode && g.upscaler_mode !== 'default' ? ', ' + g.upscaler_mode : '') : 'automatic'), fact('Frame generation', g.frame_generation && !['off', 'default'].includes(g.frame_generation) ? g.frame_generation : 'off'), fact('Played', hours < 1 ? Math.round(hours * 60) + ' min' : hours.toFixed(1) + ' hours'),
       h('div', { className: 'row' }, btn('Bring things over from Vodka', welcome, 'small'), prepare)));
   },
   settings() {
@@ -173,11 +173,11 @@ const pages = {
     main.append(head('Story and saves', 'The game always carries on from your newest save. Suat keeps a backup every time you change one.', btn('Back up now', async () => { toast('Backed up as “' + await call('backup') + '”.'); show(); }), btn('Open saves folder', () => call('open', { what: 'saves' }))));
     if (top) {
       const n = typeof STORY === 'undefined' ? 0 : STORY.chapters.length, way = h('div', { className: 'way' }); way.style.setProperty('--cols', `repeat(${n},1fr)`); way.style.setProperty('--done', (at.done * 100).toFixed(1) + '%');
-      if (at.chapter) way.append(h('div', { className: 'you' }, 'You are here'), ...STORY.chapters.map((t, i) => { const c = i + 1, now = c === at.chapter, e = h('button', { type: 'button', className: 'exit ' + (c < at.chapter ? 'past' : now ? 'here' : ''), onclick: act(() => edit(top.slot, 'Story & missions', now || c === 1 ? 0 : c)) }, h('i', {}, String(c)), h('b', {}, t), h('span', {}, now ? 'See the missions' : c > at.chapter ? 'Jump here' : c === 1 ? 'See the missions' : 'Go back here')); return e; }));
-      main.append(h('section', { className: 'route' }, h('div', { className: 'now' }, h('div', {}, h('h2', {}, at.name), h('p', { className: 'dim' }, `${at.chapter ? 'Chapter ' + at.chapter + '. ' : ''}${top.completion.toFixed(1)}% complete, saved ${when(top.time)}`)), h('div', { className: 'row' }, !at.chapter && btn('Move the story', () => edit(top.slot, 'Story & missions')), btn('Edit money, cars and items', () => edit(top.slot), 'main'))), at.chapter ? way : null));
+      if (at.chapter) way.append(h('div', { className: 'you' }, 'You are here'), ...STORY.chapters.map((t, i) => { const c = i + 1, now = c === at.chapter, e = h('button', { type: 'button', disabled: !S.editor, className: 'exit ' + (c < at.chapter ? 'past' : now ? 'here' : ''), onclick: act(() => edit(top.slot, 'Story & missions', now || c === 1 ? 0 : c)) }, h('i', {}, String(c)), h('b', {}, t), h('span', {}, now ? 'See the missions' : c > at.chapter ? 'Jump here' : c === 1 ? 'See the missions' : 'Go back here')); return e; }));
+      main.append(h('section', { className: 'route' }, h('div', { className: 'now' }, h('div', {}, h('h2', {}, at.name), h('p', { className: 'dim' }, `${at.chapter ? 'Chapter ' + at.chapter + '. ' : ''}${top.completion.toFixed(1)}% complete, saved ${when(top.time)}`)), h('div', { className: 'row' }, S.editor && !at.chapter && btn('Move the story', () => edit(top.slot, 'Story & missions')), S.editor && btn('Edit money, cars and items', () => edit(top.slot), 'main'))), at.chapter ? way : null));
     }
     main.append(h('h2', {}, 'All saves'),
-      saves.length ? h('div', { className: 'list' }, saves.map((s, i) => { const p = place(s); return item(p.name, `${s.label.startsWith('(Autosave)') ? 'Autosave' : 'Saved by you'}, ${when(s.time)}. ${s.completion.toFixed(1)}% complete.${i === 0 ? ' The game carries on from this one.' : ''}`, h('div', { className: 'ctl' }, btn('Story', () => edit(s.slot, 'Story & missions')), btn('Edit', () => edit(s.slot)))); })) : h('div', { className: 'empty' }, 'No saves yet. Play once, or bring your saves over from Vodka.', h('div', { style: 'margin-top:14px' }, btn('Bring things over from Vodka', welcome))),
+      saves.length ? h('div', { className: 'list' }, saves.map((s, i) => { const p = place(s); return item(p.name, `${s.label.startsWith('(Autosave)') ? 'Autosave' : 'Saved by you'}, ${when(s.time)}. ${s.completion.toFixed(1)}% complete.${i === 0 ? ' The game carries on from this one.' : ''}`, S.editor ? h('div', { className: 'ctl' }, btn('Story', () => edit(s.slot, 'Story & missions')), btn('Edit', () => edit(s.slot))) : ''); })) : h('div', { className: 'empty' }, 'No saves yet. Play once, or bring your saves over from Vodka.', h('div', { style: 'margin-top:14px' }, btn('Bring things over from Vodka', welcome))),
       h('h2', {}, 'Backups'),
       backups.length ? h('div', { className: 'list' }, backups.map(b => item(b.name, size(b.bytes), h('div', { className: 'ctl' }, btn('Restore', async () => { if (await ask('Restore this backup?', 'Your current saves are backed up first.', 'Restore')) { await call('restore', { name: b.name }); toast('Backup restored.'); show(); } }, 'small'), btn('Delete', async () => { if (await ask('Delete this backup?', 'This can’t be undone.', 'Delete')) { await call('deleteBackup', { name: b.name }); show(); } }, 'small danger'))))) : h('p', { className: 'dim' }, 'None yet. The first one is made when you change a save.'));
   },
@@ -194,7 +194,7 @@ const pages = {
       h('div', { className: 'list' }, H.checks.map(c => h('div', { className: 'item check' }, h('div', { className: 'dot ' + c.level, role: 'img', 'aria-label': { ok: 'Good', warn: 'Check this', bad: 'Fix this' }[c.level] }, h('span', {}, { ok: '✓', warn: '!', bad: '×' }[c.level])), h('div', {}, h('div', { className: 't' }, c.title), h('div', { className: 's' }, c.text))))),
       h('h2', {}, 'Folders and tools'),
       h('div', { className: 'list' }, item('Game folder', S.game || 'Not chosen', btn('Change', pick)), item('Shader cache', S.cache + ', ' + size(H.cacheBytes), btn('Change', async () => { S.cache = await call('pickCache'); show(); })), item('Suat’s folder', S.root, btn('Open', () => call('open', { what: 'root' }))),
-        item('NVIDIA shader profile', 'Raises the driver’s shader memory for the game. Windows may ask for permission.', btn('Set', async () => toast(await call('nvprofile')))), item('Licences and credits', 'Suat, its engine and its save editor are open source.', btn('Open', () => call('open', { what: 'licenses' })))),
+        item('NVIDIA shader profile', 'Raises the driver’s shader memory for the game. Windows may ask for permission.', btn('Set', async () => toast(await call('nvprofile')))), item('Licences and credits', 'Suat and its engine are open source.', btn('Open', () => call('open', { what: 'licenses' })))),
       h('h2', {}, 'Engine log'), h('pre', { id: 'log' }, log.join('\n') || 'Nothing yet. The log fills when you play.'), h('div', { className: 'bar' }, btn('Open log folder', () => call('open', { what: 'logs' }))));
     const p = $('#log'); p.scrollTop = p.scrollHeight;
   },
@@ -227,6 +227,14 @@ addEventListener('keydown', e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && 
 async function refresh() { S = await call('state'); await show(); }
 async function pick() { S.game = await call('pickGame'); await refresh(); if (S.game && !S.gameOk) toast('That folder has no game_scarlett_master.exe.', true); }
 
+async function addParts() {
+  const from = await call('pickParts'); if (from) await copyParts(from);
+}
+async function copyParts(from) {
+  const job = call('addParts', { from }).then(() => '', x => x.message); // Escape hides the window, the copy goes on
+  await dialog(end => { job.then(end); return [h('h2', {}, 'Adding the engine files'), h('p', { className: 'dim' }, 'Suat checks every file first. This takes about a minute.'), h('p', { id: 'progress', className: 'dim' }, 'Checking…')]; });
+  const e = await job; await refresh(); if (e) toast(e, true); else toast('The engine is complete.');
+}
 async function edit(slot, tab, chapter) {
   const files = await call('readSaves'), f = $('#editor');
   await new Promise((ok, no) => { f.onload = () => f.contentWindow.suatOpen ? ok() : no(new Error('The save editor did not load.')); f.src = 'editor/index.html'; });
